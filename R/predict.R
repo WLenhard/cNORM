@@ -606,8 +606,8 @@ derivationTable <-
 #' @param raw The raw value, either single numeric or numeric vector
 #' @param A the explanatory variable (e. g. age), either single numeric or numeric vector
 #' @param model The regression model or a cnorm object
-#' @param minNorm The lower bound of the norm score range
-#' @param maxNorm The upper bound of the norm score range
+#' @param minNorm The lower bound of the norm score range. If not set, limit to -2.5 SD.
+#' @param maxNorm The upper bound of the norm score range. If not set, limit to +2.5 SD.
 #' @param force Try to resolve missing norm scores in case of inconsistent models
 #' @param silent set to TRUE to suppress messages
 #' @return The predicted norm score for a raw score, either single value or vector
