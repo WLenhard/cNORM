@@ -4,19 +4,25 @@
 \alias{residuals.cnormCMP}
 \title{Residuals of a CMP continuous norming model}
 \usage{
-\method{residuals}{cnormCMP}(object, age, score, type = c("quantile", "z"), seed = NULL, ...)
+\method{residuals}{cnormCMP}(
+  object,
+  age = NULL,
+  score = NULL,
+  type = c("quantile", "z"),
+  seed = NULL,
+  ...
+)
 }
 \arguments{
-\item{object}{A fitted model of class "cnormCMP".}
+\item{object}{A fitted model of class \code{"cnormCMP"}.}
 
-\item{age}{Numeric vector of ages.}
+\item{age}{Optional numeric vector of ages (defaults to \code{object$data$age}).}
 
-\item{score}{Numeric vector of raw scores (counts), same length as \code{age}.}
+\item{score}{Optional numeric vector of raw scores (defaults to \code{object$data$score}).}
 
 \item{type}{\code{"quantile"} (randomized, default) or \code{"z"} (mid-p).}
 
-\item{seed}{Optional seed; if given, \code{set.seed(seed)} is called before the
-randomization (note that this changes the state of the random number generator).}
+\item{seed}{Optional RNG seed for randomized quantile residuals.}
 
 \item{...}{Not used.}
 }
@@ -25,22 +31,10 @@ A numeric vector of residuals.
 }
 \description{
 Computes residuals on the z-scale for a diagnostic check of the fitted model.
-With \code{type = "quantile"}, randomized quantile residuals (Dunn & Smyth, 1996) are
-returned: if the model is correct, they are exactly standard normal, also for discrete
-data. With \code{type = "z"}, the deterministic mid-p z-scores
-\eqn{\Phi^{-1}(P(Y < y) + 0.5 P(Y = y))} are returned (the z-scores underlying the
-norm scores); they are approximately standard normal for larger counts, but their
-variance is slightly below 1 for small counts.
-}
-\examples{
-\dontrun{
-model <- cnorm.cmp(speed$age, speed$fluency)
-r <- residuals(model, speed$age, speed$fluency, seed = 1)
-c(mean(r), sd(r))
-qqnorm(r)
-}
+When \code{age} and \code{score} are omitted, stored training data
+(\code{object$data}) are used automatically.
 }
 \references{
-Dunn, P. K., & Smyth, G. K. (1996). Randomized quantile residuals. \emph{Journal of
-Computational and Graphical Statistics}, 5(3), 236-244.
+Dunn, P. K., & Smyth, G. K. (1996). Randomized quantile residuals.
+  \emph{Journal of Computational and Graphical Statistics}, 5(3), 236-244.
 }

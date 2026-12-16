@@ -21,9 +21,9 @@ predictNorm(
 
 \item{model}{The regression model or a cnorm object}
 
-\item{minNorm}{The lower bound of the norm score range}
+\item{minNorm}{The lower bound of the norm score range. If not set, limit to -2.5 SD.}
 
-\item{maxNorm}{The upper bound of the norm score range}
+\item{maxNorm}{The upper bound of the norm score range. If not set, limit to +2.5 SD.}
 
 \item{force}{Try to resolve missing norm scores in case of inconsistent models}
 
@@ -51,8 +51,8 @@ Other predict:
 \code{\link[=derivationTable]{derivationTable()}},
 \code{\link[=getNormCurve]{getNormCurve()}},
 \code{\link[=normTable.default]{normTable.default()}},
+\code{\link[=predict.cnorm]{predict.cnorm()}},
 \code{\link[=predict.cnormBetaBinomial]{predict.cnormBetaBinomial()}},
-\code{\link[=predict.cnormBetaBinomial2]{predict.cnormBetaBinomial2()}},
 \code{\link[=predict.cnormCMP]{predict.cnormCMP()}},
 \code{\link[=predict.cnormNormal]{predict.cnormNormal()}},
 \code{\link[=predict.cnormShash]{predict.cnormShash()}},

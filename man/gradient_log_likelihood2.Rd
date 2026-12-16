@@ -7,50 +7,24 @@
 gradient_log_likelihood2(params, X, Z, y, n, weights = NULL, lch = NULL)
 }
 \arguments{
-\item{params}{A numeric vector containing all model parameters. The first
-n_alpha elements are coefficients for the alpha model, and the remaining
-elements are coefficients for the beta model.}
+\item{params}{Parameter vector (log-alpha coefs followed by log-beta coefs).}
 
-\item{X}{A matrix of predictors for the alpha model.}
+\item{X}{Design matrix for log-alpha.}
 
-\item{Z}{A matrix of predictors for the beta model.}
+\item{Z}{Design matrix for log-beta.}
 
-\item{y}{A numeric vector of response values.}
+\item{y}{Non-negative integer response vector.}
 
-\item{n}{The maximum score (number of trials).}
+\item{n}{Maximum score (number of trials).}
 
-\item{weights}{A numeric vector of weights for each observation
-(NULL = equal weights).}
+\item{weights}{Optional observation weights.}
 
-\item{lch}{Optional precomputed \code{lchoose(n, y)}. Since this term does
-not depend on the parameters, passing it once avoids recomputation in
-every optimizer iteration.}
+\item{lch}{Optional precomputed \code{lchoose(n, y)}.}
 }
 \value{
-Numeric vector: gradient of the negative log-likelihood with
-  respect to \code{params}.
+Numeric gradient vector.
 }
 \description{
-Computes the exact gradient of \code{\link{log_likelihood2}} with respect
-to all regression coefficients. With the per-observation log-probability
-\deqn{\log p = \mathrm{lchoose}(n, y) + \mathrm{lbeta}(y+\alpha, n-y+\beta)
-  - \mathrm{lbeta}(\alpha, \beta),}
-the partial derivatives on the natural scale are (with digamma function
-\eqn{\psi}):
-\deqn{\partial \log p/\partial\alpha = \psi(y+\alpha) - \psi(\alpha)
-  + \psi(\alpha+\beta) - \psi(n+\alpha+\beta)}
-\deqn{\partial \log p/\partial\beta = \psi(n-y+\beta) - \psi(\beta)
-  + \psi(\alpha+\beta) - \psi(n+\alpha+\beta)}
-The chain rule through the log link multiplies by \eqn{\alpha} resp.
-\eqn{\beta}; coefficient gradients follow as
-\eqn{-X^\top(w \cdot \partial\ell/\partial\eta)} for the negative
-log-likelihood. Contributions of observations whose linear predictor is
-clamped (see \code{log_likelihood2}) are zeroed, which is the exact
-subgradient of the clamped objective.
-}
-\details{
-Supplying this gradient to \code{\link[stats]{optim}} (L-BFGS-B) replaces
-the finite-difference approximation, which required
-\code{length(params) + 1} likelihood evaluations per gradient.
+Analytic gradient of the negative log-likelihood (mode 2)
 }
 \keyword{internal}

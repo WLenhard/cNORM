@@ -7,12 +7,12 @@
 \method{logLik}{cnormCMP}(object, ...)
 }
 \arguments{
-\item{object}{A fitted model of class "cnormCMP".}
+\item{object}{A fitted model of class \code{"cnormCMP"}.}
 
 \item{...}{Not used.}
 }
 \value{
-An object of class "logLik".
+An object of class \code{"logLik"}.
 }
 \description{
 Log-likelihood of a CMP model (enables \code{AIC()} and \code{BIC()})

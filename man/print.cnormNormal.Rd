@@ -7,9 +7,9 @@
 \method{print}{cnormNormal}(x, ...)
 }
 \arguments{
-\item{x}{A cnormNormal object}
+\item{x}{A \code{cnormNormal} object.}
 
-\item{...}{Additional arguments}
+\item{...}{Additional arguments (unused).}
 }
 \description{
 Print method for Normal model objects

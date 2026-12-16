@@ -2,27 +2,25 @@
 % Please edit documentation in R/normal.R
 \name{log_likelihood_normal}
 \alias{log_likelihood_normal}
-\title{Calculate the negative log-likelihood for a normal regression model}
+\title{Negative log-likelihood for a Normal regression model}
 \usage{
 log_likelihood_normal(params, X_mu, X_sigma, y, weights = NULL)
 }
 \arguments{
-\item{params}{A numeric vector containing all model parameters}
+\item{params}{Parameter vector (mu coefficients followed by log-sigma coefficients).}
 
-\item{X_mu}{Design matrix for location parameter}
+\item{X_mu}{Design matrix for location parameter.}
 
-\item{X_sigma}{Design matrix for scale parameter}
+\item{X_sigma}{Design matrix for log-scale parameter.}
 
-\item{y}{Response vector}
+\item{y}{Response vector.}
 
-\item{weights}{Observation weights}
+\item{weights}{Optional observation weights.}
 }
 \value{
-The negative log-likelihood of the model
+Negative log-likelihood scalar.
 }
 \description{
-This function computes the negative log-likelihood for a two-parameter Normal
-regression model where the location (\code{mu}) and log-scale (\code{log(sigma)})
-parameters are modeled as polynomial functions of predictors.
+Negative log-likelihood for a Normal regression model
 }
 \keyword{internal}

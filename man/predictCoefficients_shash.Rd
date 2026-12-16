@@ -2,19 +2,20 @@
 % Please edit documentation in R/shash.R
 \name{predictCoefficients_shash}
 \alias{predictCoefficients_shash}
-\title{Predict parameters for a shash regression model}
+\title{Predict parameters for a SHASH regression model}
 \usage{
 predictCoefficients_shash(model, ages)
 }
 \arguments{
-\item{model}{An object of class "cnormShash"}
+\item{model}{An object of class \code{"cnormShash"}.}
 
-\item{ages}{A numeric vector of age points for prediction}
+\item{ages}{Numeric vector of ages.}
 }
 \value{
-A data frame with predicted parameters and statistics
+Data frame with columns \code{age}, \code{mu}, \code{sigma},
+  \code{epsilon}, \code{delta}.
 }
 \description{
-Predict parameters for a shash regression model
+Predict parameters for a SHASH regression model
 }
 \keyword{internal}

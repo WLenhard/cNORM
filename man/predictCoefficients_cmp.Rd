@@ -7,12 +7,12 @@
 predictCoefficients_cmp(model, ages)
 }
 \arguments{
-\item{model}{An object of class "cnormCMP"}
+\item{model}{An object of class \code{"cnormCMP"}.}
 
-\item{ages}{A numeric vector of age points for prediction}
+\item{ages}{Numeric vector of age points.}
 }
 \value{
-A data frame with predicted mu, nu and lambda = mu^nu (and optionally mean, variance, sd)
+Data frame with \code{age}, \code{mu}, \code{nu}, and \code{lambda = mu^nu}.
 }
 \description{
 Predict parameters for a CMP regression model

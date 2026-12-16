@@ -7,7 +7,7 @@
 \method{nobs}{cnormCMP}(object, ...)
 }
 \arguments{
-\item{object}{A fitted model of class "cnormCMP".}
+\item{object}{A fitted model of class \code{"cnormCMP"}.}
 
 \item{...}{Not used.}
 }

@@ -12,146 +12,63 @@ cnorm.normal(
   sigma_degree = 2,
   control = NULL,
   scale = "T",
-  plot = TRUE
+  plot = TRUE,
+  descend = FALSE
 )
 }
 \arguments{
-\item{age}{A numeric vector of predictor values (typically age, but can be any continuous predictor).}
+\item{age}{Numeric vector of predictor values (typically age).}
 
-\item{score}{A numeric vector of response values (raw test scores). Must be the same length as age.
-The value range is unrestricted and can include zeros and negative values.}
+\item{score}{Numeric vector of response values (raw test scores), same length
+as \code{age}. Unrestricted range (may include zeros and negative values).}
 
-\item{weights}{An optional numeric vector of weights for each observation.
-Useful for incorporating sampling or post-stratification weights. If NULL (default),
-all observations are weighted equally.}
+\item{weights}{Optional numeric vector of non-negative observation weights.}
 
-\item{mu_degree}{Integer specifying the degree of the polynomial for modeling the location
-parameter \code{mu(age)}. Default is 3. Higher degrees allow more flexible modeling of how
-the mean changes with age, but may lead to overfitting with small samples. Common choices:
-\itemize{
-  \item 0: Constant mean across age (intercept only)
-  \item 1: Linear change with age
-  \item 2: Quadratic change (allows one inflection point)
-  \item 3: Cubic change (allows two inflection points, suitable for most developmental curves)
-  \item 4+: Higher-order changes (use cautiously, mainly for large samples)
-}}
+\item{mu_degree}{Non-negative integer polynomial degree for \code{mu(age)} (default 3).}
 
-\item{sigma_degree}{Integer (or NULL) specifying the degree of the polynomial for modeling the
-scale parameter \code{log(sigma(age))}. Default is 2. This controls how the variability (spread)
-of scores changes with age. Set \code{sigma_degree = 0} (or \code{NULL}) to fit a homoscedastic
-model with a constant (but estimated) standard deviation across all ages.}
+\item{sigma_degree}{Non-negative integer (or NULL for 0 / homoscedastic) polynomial
+degree for \code{log(sigma(age))} (default 2).}
 
-\item{control}{An optional list of control parameters passed to the \code{optim} function for
-maximum likelihood estimation. Any parameters not specified are filled with sensible defaults
-based on the model complexity. Common parameters to adjust:
-\itemize{
-  \item \code{factr}: Controls precision of optimization (default: 1e-8)
-  \item \code{maxit}: Maximum number of iterations (default: n_parameters * 200)
-  \item \code{lmm}: Memory limit for L-BFGS-B (default: min(n_parameters, 20))
-}
-Increase \code{maxit} or decrease \code{factr} if optimization fails to converge.}
+\item{control}{Optional control list passed to \code{\link[stats]{optim}}
+(defaults: \code{factr = 1e4}, \code{maxit = n_param * 200},
+\code{lmm = min(n_param, 20)}).}
 
-\item{scale}{Character string or numeric vector specifying the type of norm scale for output.
-This affects the scaling of derived norm scores but does not influence model fitting:
-\itemize{
-  \item "T": T-scores (mean = 50, SD = 10) - default
-  \item "IQ": IQ-like scores (mean = 100, SD = 15)
-  \item "z": z-scores (mean = 0, SD = 1)
-  \item c(M, SD): Custom scale with specified mean M and standard deviation SD
-}}
+\item{scale}{Norm scale specification: \code{"T"} (default), \code{"IQ"},
+\code{"z"}, \code{"percentile"}, or \code{c(M, SD)}.}
 
-\item{plot}{Logical indicating whether to automatically display a diagnostic plot of the fitted model.
-Default is TRUE.}
+\item{plot}{Logical; display diagnostic percentile plot (default \code{TRUE}).}
+
+\item{descend}{Logical; if \code{TRUE}, lower raw scores receive higher norm
+scores (e.g., reaction times or error scales). Default \code{FALSE}.}
 }
 \value{
-An object of class "cnormNormal" containing the fitted model results. This is a list with components:
-  \item{mu_est}{Numeric vector of estimated coefficients for the location parameter \code{mu(age)}.
-    The first coefficient is the intercept, subsequent coefficients correspond to polynomial terms.}
-  \item{sigma_est}{Numeric vector of estimated coefficients for the log-scale parameter \code{log(sigma(age))}.
-    Note: These are coefficients for \code{log(sigma)} to ensure \code{sigma > 0}.}
-  \item{se}{Numeric vector of standard errors for all estimated coefficients (if Hessian computation succeeds).}
-  \item{mu_degree, sigma_degree}{The polynomial degrees used for each parameter.}
-  \item{result}{Complete output from the \code{optim} function, including convergence information,
-    log-likelihood value, and other optimization details.}
+An object of class \code{c("cnormNormal", "cnormFit")} containing
+  \code{mu_est}, \code{sigma_est}, \code{se}, \code{vcov}, \code{mu_degree},
+  \code{sigma_degree}, \code{at_bound}, \code{descend}, \code{data}, and
+  \code{result}.
 }
 \description{
-This function fits a parametric two-parameter Normal (Gaussian) regression model for
-continuous norm score modeling, where the location parameter \eqn{\mu} (mean) and scale
-parameter \eqn{\sigma} (standard deviation) vary smoothly as polynomial functions of age
-or other continuous predictors. It provides a parsimonious parametric baseline when raw
-scores within age groups are approximately normally distributed (symmetric and mesokurtic)
-and free from pronounced floor or ceiling effects.
+Fits a parametric two-parameter Normal (Gaussian) regression model for
+continuous norm score modeling, where the location parameter \eqn{\mu} (mean)
+and scale parameter \eqn{\sigma} (standard deviation, log link) vary smoothly
+as polynomial functions of age or another continuous predictor.
 }
 \details{
-Parameters are estimated simultaneously using maximum likelihood via the L-BFGS-B algorithm
-with exact analytic gradients.
-
-\subsection{The Normal Regression Model}{
-Conditional on age \eqn{a}, raw scores are assumed to follow a normal distribution:
-\deqn{X \mid a \sim \mathcal{N}(\mu(a), \sigma^2(a))}
-where \eqn{\mu(a) = \sum_{k=0}^{d_\mu} \beta_{\mu, k} a_{\text{std}}^k} and
-\eqn{\log(\sigma(a)) = \sum_{k=0}^{d_\sigma} \beta_{\sigma, k} a_{\text{std}}^k}.
-Note that this model corresponds to the special case of the Sinh-Arcsinh (\code{\link{cnorm.shash}})
-model with skewness fixed at \eqn{\epsilon = 0} and tail weight fixed at \eqn{\delta = 1}.
-Because both models use continuous densities on the same support, their log-likelihood,
-AIC, and BIC values are directly comparable.
-}
-
-\subsection{Model Selection}{
-Choose polynomial degrees based on:
-\itemize{
-  \item Sample size (higher degrees need more data)
-  \item Theoretical expectations about developmental trajectories
-  \item Model comparison criteria (AIC, BIC) via \code{\link{autoselect.normal}}
-  \item Visual inspection of fitted percentile curves
-}
-If the data exhibit skewness, floor/ceiling effects, or heavy/light tails, consider using
-\code{\link{cnorm.shash}}, \code{\link{cnorm.betabinomial}}, or distribution-free Taylor
-polynomials (\code{\link{cnorm}}) instead.
-}
-}
-\note{
-\itemize{
-  \item The function requires the input data to have sufficient variability. Very small datasets
-    or datasets with little age spread may cause convergence problems.
-  \item Polynomial models can exhibit edge effects at the boundaries of the age range.
-    Predictions outside the observed age range should be made cautiously.
-  \item If parameters end up at their box constraints, the reported standard errors and
-    Wald tests for these parameters are not valid; a warning is issued in this case.
-}
+Parameters are estimated via maximum likelihood using L-BFGS-B with analytic
+gradients in a QR-orthogonalized polynomial basis for numerical stability;
+returned coefficients (\code{mu_est}, \code{sigma_est}), standard errors
+(\code{se}), and covariance matrix (\code{vcov}) are mapped back onto the
+standard raw polynomial scale in standardized age.
 }
 \examples{
 \dontrun{
-# Basic usage with default settings (cubic mu, quadratic log-sigma)
-model <- cnorm.normal(age = children$age, score = children$raw_score)
-
-# Homoscedastic model (constant standard deviation across age)
-model_homo <- cnorm.normal(
-  age = children$age,
-  score = children$raw_score,
-  mu_degree = 3,
-  sigma_degree = 0
-)
-
-# With sampling weights
-model_weighted <- cnorm.normal(
-  age = survey$age,
-  score = survey$score,
-  weights = survey$sample_weight
-)
-
-# Compare with a 4-parameter shash model
-model_shash <- cnorm.shash(age = children$age, score = children$raw_score)
-compare(model, model_shash, age = children$age, score = children$raw_score)
+model <- cnorm.normal(age = ppvt$age, score = ppvt$raw)
+summary(model)
 }
-
 }
 \seealso{
-\code{\link{autoselect.normal}} for automatic degree selection via BIC,
-\code{\link{plot.cnormNormal}} for plotting fitted models,
-\code{\link{predict.cnormNormal}} for generating predictions,
-\code{\link{normTable.normal}} for generating norm tables,
-\code{\link{cnorm.shash}} for skewed or non-mesokurtic continuous distributions
+\code{\link{cnorm}}, \code{\link{autoselect.normal}},
+  \code{\link{cnorm.shash}}, \code{\link{normTable.normal}}
 }
 \author{
 Wolfgang Lenhard

@@ -790,6 +790,9 @@ derive <- function(model, order = 1) {
 #' @export
 #' @family model
 modelSummary <- function(object, ...) {
+  if (isParametric(object)) {
+    return(summary(object, ...))
+  }
   if (isTaylor(object)) {
     object <- object$model
   }
@@ -981,7 +984,7 @@ cnorm.cv <- function(data,
                      formula = NULL,
                      repetitions = 5,
                      norms = TRUE,
-                     min = 4,
+                     min = 1,
                      max = 20,
                      cv = "full",
                      pCutoff = NULL,
@@ -1332,9 +1335,6 @@ cnorm.cv <- function(data,
       cat(paste0("\nNumber of terms with best norm validation RMSE: ",
                  which.min(tab$RMSE.norm.test)))
 
-      cat(paste0("\nChoosing a model with ", (FirstNegative - 1),
-                 " terms might be a good choice. For this, use the parameter ",
-                 "'terms = ", (FirstNegative - 1), "' in the cnorm-function.\n"))
       cat("\nPlease investigate the plots and the summary table, as the results might vary within a narrow range.")
       cat("\nEspecially pay attention to where RMSE.norm.test and delta R2 stop to progress.")
     }

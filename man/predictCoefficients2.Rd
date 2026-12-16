@@ -2,33 +2,21 @@
 % Please edit documentation in R/betaBinomial.R
 \name{predictCoefficients2}
 \alias{predictCoefficients2}
-\title{Predict alpha and beta parameters for a beta-binomial regression model}
+\title{Predict alpha, beta, mean, and SD for a beta-binomial mode 2 model}
 \usage{
 predictCoefficients2(model, ages, n = NULL)
 }
 \arguments{
-\item{model}{An object of class "cnormBetaBinomial2".}
+\item{model}{Object of class \code{"cnormBetaBinomial2"}.}
 
-\item{ages}{A numeric vector of age points at which to make predictions.}
+\item{ages}{Numeric vector of ages.}
 
-\item{n}{The maximum score to be achieved.}
+\item{n}{Optional maximum score.}
 }
 \value{
-A data frame with columns:
-  \item{age}{The input age points}
-  \item{a}{Predicted alpha values}
-  \item{b}{Predicted beta values}
-  \item{mu}{Predicted mean values}
-  \item{sigma}{Predicted standard deviation values}
+Data frame with columns \code{age}, \code{a}, \code{b}, \code{mu}, \code{sigma}.
 }
 \description{
-This function generates predictions from a fitted beta-binomial regression
-model (mode 2) for new age points.
-}
-\details{
-The function applies the same standardization used in model fitting and
-the same clamping of the linear predictors (\eqn{\pm 20} on the log scale)
-as the likelihood function, ensuring consistent behavior also under
-(mild) extrapolation.
+Predict alpha, beta, mean, and SD for a beta-binomial mode 2 model
 }
 \keyword{internal}

@@ -11,57 +11,30 @@ normTable.normal(
   end = NULL,
   step = 1,
   CI = 0.9,
-  reliability = NULL
+  reliability = NULL,
+  range = 3
 )
 }
 \arguments{
-\item{model}{Fitted normal model object of class "cnormNormal"}
+\item{model}{Fitted model object of class \code{"cnormNormal"}.}
 
-\item{ages}{Numeric vector of age points for norm table generation}
+\item{ages}{Numeric vector of age points.}
 
-\item{start}{Minimum raw score value for the norm table}
+\item{start}{Minimum raw score (defaults to observed minimum).}
 
-\item{end}{Maximum raw score value for the norm table}
+\item{end}{Maximum raw score (defaults to observed maximum).}
 
-\item{step}{Step size between consecutive raw scores (default: 1)}
+\item{step}{Step size between consecutive raw scores (default 1).}
 
-\item{CI}{Confidence coefficient (0-1, default: 0.9) for confidence intervals}
+\item{CI}{Confidence coefficient (0-1, default 0.9).}
 
-\item{reliability}{Reliability coefficient (0-1) for true score confidence intervals}
+\item{reliability}{Optional reliability coefficient (0-1) for Kelley CIs.}
+
+\item{range}{Maximum absolute z score in the norm table (default 3).}
 }
 \value{
-List of data frames (one per age) containing:
-  \item{x}{Raw scores}
-  \item{Px}{Approximate interval probabilities (density times step width).
-    These are consistent with \code{Pcum} but do not necessarily sum to 1
-    over the tabulated score range.}
-  \item{Pcum}{Cumulative probabilities}
-  \item{Percentile}{Percentile ranks (0-100)}
-  \item{z}{Standardized z-scores}
-  \item{norm}{Norm scores in specified scale}
-  \item{lowerCI, upperCI}{Confidence intervals (if reliability provided)}
-  \item{lowerCI_PR, upperCI_PR}{CI as percentile ranks (if reliability provided)}
+Named list of data frames (one per age).
 }
 \description{
-Generates norm tables for specific ages based on a fitted Normal regression model.
-Computes interval probabilities, percentiles, z-scores, and norm scores for a specified
-range of raw scores. Optionally includes confidence intervals when reliability is provided.
-}
-\details{
-For continuous normal distributions, densities are converted to interval probabilities
-(density times step width) and cumulative probabilities. Standardized z-scores are
-computed directly via \eqn{z = (x - \mu(\text{age})) / \sigma(\text{age})}. When reliability
-is specified, confidence intervals include correction for regression to the mean.
-}
-\examples{
-\dontrun{
-# Basic norm table
-model <- cnorm.normal(age, score)
-tables <- normTable.normal(model, ages = c(7, 8, 9), start = 0, end = 50)
-
-# With confidence intervals and finer granularity
-tables_ci <- normTable.normal(model, ages = c(8, 9), start = 10, end = 40,
-                              step = 0.5, CI = 0.95, reliability = 0.85)
-}
-
+Generates norm tables for specific ages based on a fitted \code{cnormNormal} model.
 }

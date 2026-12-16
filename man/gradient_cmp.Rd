@@ -17,24 +17,24 @@ gradient_cmp(
 )
 }
 \arguments{
-\item{params}{A numeric vector containing all model parameters (mu coefficients, then nu coefficients)}
+\item{params}{Parameter vector (mu coefficients, then nu coefficients).}
 
-\item{X_mu}{Design matrix for log(mu)}
+\item{X_mu}{Design matrix for log(mu).}
 
-\item{X_nu}{Design matrix for log(nu) (or NULL for fixed nu)}
+\item{X_nu}{Design matrix for log(nu) (or NULL for fixed nu).}
 
-\item{y}{Response vector (counts)}
+\item{y}{Response vector (counts).}
 
-\item{weights}{Observation weights}
+\item{weights}{Observation weights.}
 
-\item{fixed_nu}{If X_nu is NULL, the dispersion is fixed to this value}
+\item{fixed_nu}{Fixed dispersion when \code{X_nu} is NULL.}
 
-\item{tol, max_terms}{Tolerance and truncation limit of the series}
+\item{tol, max_terms}{Tolerance and truncation limit of the series.}
 
-\item{max_score}{Optional ceiling (right-truncation), or NULL}
+\item{max_score}{Optional ceiling (right-truncation), or NULL.}
 }
 \value{
-Numeric vector: gradient of the negative log-likelihood with respect to \code{params}.
+Numeric gradient vector.
 }
 \description{
 Analytic gradient of the negative log-likelihood for a CMP regression model

@@ -14,12 +14,9 @@ bb_distribution(a, b, n)
 \item{n}{Number of trials / maximum score.}
 }
 \value{
-A list with elements x (support 0:n), Px (pmf), cum (cdf) and
-  perc (mid-p percentiles, i.e. P(X < x) + 0.5 * P(X = x)).
+List with \code{x}, \code{Px}, \code{cum}, and \code{perc}.
 }
 \description{
-Computes the (normalized) probability mass function, the cumulative
-distribution function and mid-p percentiles of a beta-binomial
-distribution in a numerically stable way (log space).
+Computes normalized PMF, CDF, and mid-p percentiles in log space.
 }
 \keyword{internal}

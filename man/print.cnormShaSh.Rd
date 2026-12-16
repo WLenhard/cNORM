@@ -7,9 +7,9 @@
 \method{print}{cnormShash}(x, ...)
 }
 \arguments{
-\item{x}{A cnormShash object}
+\item{x}{A \code{cnormShash} object.}
 
-\item{...}{Additional arguments}
+\item{...}{Additional arguments (unused).}
 }
 \description{
 Print method for Sinh-Arcsinh objects

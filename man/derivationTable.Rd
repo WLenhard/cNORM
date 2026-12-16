@@ -41,8 +41,8 @@ plotDerivative, derive
 Other predict:
 \code{\link[=getNormCurve]{getNormCurve()}},
 \code{\link[=normTable.default]{normTable.default()}},
+\code{\link[=predict.cnorm]{predict.cnorm()}},
 \code{\link[=predict.cnormBetaBinomial]{predict.cnormBetaBinomial()}},
-\code{\link[=predict.cnormBetaBinomial2]{predict.cnormBetaBinomial2()}},
 \code{\link[=predict.cnormCMP]{predict.cnormCMP()}},
 \code{\link[=predict.cnormNormal]{predict.cnormNormal()}},
 \code{\link[=predict.cnormShash]{predict.cnormShash()}},

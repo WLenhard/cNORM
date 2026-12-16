@@ -28,10 +28,10 @@ test results.
 }
 \examples{
 \dontrun{
-  # Model continuous norms using cnorm
-  model <- cnorm(age = speed$age, raw = speed$fluency)
+  # Model continuous norms using CMP via cnorm()
+  model <- cnorm(fluency ~ age, data = speed, family = "cmp")
   summary(model)
-  plotPercentiles(model)
+  plot(model)
 }
 }
 \references{

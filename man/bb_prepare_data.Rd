@@ -2,7 +2,7 @@
 % Please edit documentation in R/betaBinomial.R
 \name{bb_prepare_data}
 \alias{bb_prepare_data}
-\title{Validate and clean age / score / weights input}
+\title{Validate and clean age / score / weights input for beta-binomial models}
 \usage{
 bb_prepare_data(age, score, weights = NULL)
 }
@@ -14,12 +14,9 @@ bb_prepare_data(age, score, weights = NULL)
 \item{weights}{Optional numeric vector of weights.}
 }
 \value{
-A list with the (possibly filtered) elements age, score, weights.
+A list with elements age, score, weights, and data.
 }
 \description{
-Performs the shared input validation for the beta-binomial fitting
-functions: length checks, removal of non-finite cases, weight validation,
-and checks for negative or non-integer scores as well as degenerate
-predictor variance.
+Validate and clean age / score / weights input for beta-binomial models
 }
 \keyword{internal}

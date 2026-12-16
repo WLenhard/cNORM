@@ -15,7 +15,7 @@
 #'   \item{raw}{the raw score of the student, spanning values from 0 to 28}
 #' }
 #' @source \url{https://www.psychometrica.de/elfe2.html}
-#' @references Lenhard, W. & Schneider, W.(2006). Ein Leseverstaendnistest fuer Erst- bis Sechstklaesser. Goettingen/Germany: Hogrefe.
+#' @references Lenhard, W. & Schneider, W. (2006). Ein Leseverstaendnistest fuer Erst- bis Sechstklaesser. Goettingen/Germany: Hogrefe.
 #' @docType data
 #' @keywords datasets
 #' @concept reading comprehension
@@ -23,9 +23,8 @@
 #' @examples
 #' \dontrun{
 #'   # prepare data, retrieve model and plot percentiles
-#'   model <- cnorm(group = elfe$group, raw = elfe$raw)
+#'   model <- cnorm(raw ~ group, data = elfe)
 #' }
-#' @format A data frame with 1400 rows and 3 columns
 "elfe"
 
 #' Word reading fluency test from ELFE-II
@@ -52,10 +51,10 @@
 #' @name speed
 #' @examples
 #' \dontrun{
-#'   # Model continuous norms using cnorm
-#'   model <- cnorm(age = speed$age, raw = speed$fluency)
+#'   # Model continuous norms using CMP via cnorm()
+#'   model <- cnorm(fluency ~ age, data = speed, family = "cmp")
 #'   summary(model)
-#'   plotPercentiles(model)
+#'   plot(model)
 #' }
 "speed"
 
@@ -64,7 +63,7 @@
 #' A dataset based on an unstratified sample of PPVT4 data (German adaption). The PPVT4 consists of blocks of items with
 #' 12 items each. Each item consists of 4 pictures. The test taker is given a word orally and he or she has to point out
 #' the picture matching the oral word. Bottom and ceiling blocks of items are determined according to age and performance. For
-#' instance, when a student knows less than 4 word from a block of 12 items, the testing stops. The sample is not identical
+#' instance, when a student knows less than 4 words from a block of 12 items, the testing stops. The sample is not identical
 #' with the norm sample and includes doublets of cases in order to align the sample size per age group. It is
 #' primarily intended for running the cNORM analyses with regard to modeling and stratification.
 #'
@@ -86,25 +85,16 @@
 #' @examples
 #' \dontrun{
 #' # Example with continuous age variable, ranked with sliding window
-#' model.ppvt.sliding <- cnorm(age=ppvt$age, raw=ppvt$raw, width=1)
+#' model.ppvt.sliding <- cnorm(raw ~ age, data = ppvt, width = 1)
 #'
-#' # Example with age groups; you might first want to experiment with
-#' # the granularity of the groups via the 'getGroups()' function
-#' model.ppvt.group <- cnorm(group=ppvt$group, raw=ppvt$raw) # with predefined groups
-#' model.ppvt.group <- cnorm(group=getGroups(ppvt$age, n=15, equidistant = T),
-#'                           raw=ppvt$raw) # groups built 'on the fly'
+#' # Example with age groups
+#' model.ppvt.group <- cnorm(raw ~ group, data = ppvt)
 #'
-#'
-#' # plot information function
+#' # plot information function, check consistency, plot percentiles
 #' plot(model.ppvt.group, "subset")
-#'
-#' # check model consistency
 #' checkConsistency(model.ppvt.group)
-#'
-#' # plot percentiles
 #' plot(model.ppvt.group, "percentiles")
 #' }
-#' @format A data frame with 5600 rows and 9 columns
 "ppvt"
 
 #' BMI growth curves from age 2 to 25
@@ -115,11 +105,11 @@
 #' as public domain. The data was cleaned by removing missing values and it includes the following variables from or
 #' based on the original dataset.
 #'
-#' @format A data frame with 45053 rows and 7 variables:
+#' @format A data frame with 45035 rows and 7 variables:
 #' \describe{
 #'   \item{age}{continuous age in years, based on the month variable}
 #'   \item{group}{age group; chronological age in years at the time of examination}
-#'   \item{month}{chronological age in month at the time of examination}
+#'   \item{month}{chronological age in months at the time of examination}
 #'   \item{sex}{sex of the participant, 1 = male, 2 = female}
 #'   \item{height}{height of the participants in cm}
 #'   \item{weight}{weight of the participants in kg}
@@ -133,5 +123,4 @@
 #'   datasets and related documentation. U.S. Department of Health and Human Services
 #'   (original source not available anymore).
 #' @name CDC
-#' @format A data frame with 45035 rows and 7 columns
 "CDC"

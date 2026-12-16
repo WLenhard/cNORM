@@ -2,35 +2,21 @@
 % Please edit documentation in R/betaBinomial.R
 \name{predictCoefficients}
 \alias{predictCoefficients}
-\title{Predict mean and standard deviation for a beta binomial regression model}
+\title{Predict mean, SD, alpha, and beta for a beta-binomial mode 1 model}
 \usage{
 predictCoefficients(model, ages, n = NULL)
 }
 \arguments{
-\item{model}{An object of class "cnormBetaBinomial".}
+\item{model}{Object of class \code{"cnormBetaBinomial"}.}
 
-\item{ages}{A numeric vector of age points at which to make predictions.}
+\item{ages}{Numeric vector of ages.}
 
-\item{n}{The maximum score to be achieved.}
+\item{n}{Optional maximum score.}
 }
 \value{
-A data frame with columns:
-  \item{age}{The input age points}
-  \item{mu}{Predicted mean values}
-  \item{sigma}{Predicted standard deviation values}
-  \item{a}{Alpha parameters}
-  \item{b}{Beta parameters}
+Data frame with columns \code{age}, \code{mu}, \code{sigma}, \code{a}, \code{b}.
 }
 \description{
-This function generates predictions from a fitted beta binomial regression
-model (mode 1) for new age points and converts them into alpha and beta
-parameters of the beta-binomial distribution via method of moments.
-}
-\details{
-The function applies the same standardization used in model fitting,
-generates predictions on the standardized scale, and transforms these back
-to the original scale. If the method of moments yields invalid (i.e.
-non-positive or non-finite) parameters, a mean-preserving low-precision
-fallback is used instead of arbitrarily clamping both parameters.
+Predict mean, SD, alpha, and beta for a beta-binomial mode 1 model
 }
 \keyword{internal}

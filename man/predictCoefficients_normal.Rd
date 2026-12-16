@@ -2,19 +2,19 @@
 % Please edit documentation in R/normal.R
 \name{predictCoefficients_normal}
 \alias{predictCoefficients_normal}
-\title{Predict parameters for a normal regression model}
+\title{Predict parameters for a Normal regression model}
 \usage{
 predictCoefficients_normal(model, ages)
 }
 \arguments{
-\item{model}{An object of class "cnormNormal"}
+\item{model}{An object of class "cnormNormal".}
 
-\item{ages}{A numeric vector of age points for prediction}
+\item{ages}{Numeric vector of ages.}
 }
 \value{
-A data frame with predicted parameters (\code{age}, \code{mu}, \code{sigma})
+Data frame with columns \code{age}, \code{mu}, \code{sigma}.
 }
 \description{
-Predict parameters for a normal regression model
+Predict parameters for a Normal regression model
 }
 \keyword{internal}

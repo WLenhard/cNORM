@@ -7,41 +7,16 @@
 \method{summary}{cnormCMP}(object, ...)
 }
 \arguments{
-\item{object}{An object of class "cnormCMP", typically the result of a call to
-\code{\link{cnorm.cmp}}.}
+\item{object}{An object of class \code{"cnormCMP"}.}
 
-\item{...}{Additional arguments passed to the summary method:
-\itemize{
-   \item age An optional numeric vector of age values corresponding to the raw scores.
-     If provided along with \code{score}, additional fit statistics (R-squared, RMSE, bias)
-     and a calibration table (mean and SD of the z-residuals per age group) are calculated.
-   \item score An optional numeric vector of raw scores. Must be provided if \code{age} is given.
-   \item weights An optional numeric vector of weights for each observation.
- }}
+\item{...}{Optional \code{age}, \code{score}, \code{weights} for manifest fit
+and per-age-group calibration table.}
 }
 \value{
-Invisibly returns a list containing detailed diagnostic information about the model.
-  The function primarily produces printed output summarizing the model.
+Invisibly returns the diagnostics list.
 }
 \description{
-This function provides a summary of a fitted Conway-Maxwell-Poisson continuous norming
-model, including model fit statistics, convergence information, and parameter estimates.
-}
-\details{
-The summary includes basic model information, model fit statistics (log-likelihood, AIC, BIC),
-R-squared, RMSE and bias (if age and raw scores are provided), convergence information,
-and parameter estimates with standard errors, z-values and p-values. Coefficients refer to
-the log scale: log(mu) and log(nu); only the intercepts refer to the mean age. The
-calibration table should show means near 0 and SDs near 1 in every age group (the SD of
-mid-p z-scores is slightly below 1 for small counts; see \code{\link{residuals.cnormCMP}}).
-}
-\examples{
-\dontrun{
-model <- cnorm.cmp(speeded$age, speeded$raw)
-summary(model)
-summary(model, age = speeded$age, score = speeded$raw)
-}
-
+Summarize a CMP Continuous Norming Model
 }
 \seealso{
 \code{\link{cnorm.cmp}}, \code{\link{diagnostics.cmp}}

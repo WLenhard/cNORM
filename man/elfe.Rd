@@ -11,8 +11,6 @@ A data frame with 1400 rows and 3 variables:
   \item{group}{grade level, with x.5 indicating the end of the school year and x.0 indicating the middle of the school year}
   \item{raw}{the raw score of the student, spanning values from 0 to 28}
 }
-
-A data frame with 1400 rows and 3 columns
 }
 \source{
 \url{https://www.psychometrica.de/elfe2.html}
@@ -32,11 +30,11 @@ variables are as follows:
 \examples{
 \dontrun{
   # prepare data, retrieve model and plot percentiles
-  model <- cnorm(group = elfe$group, raw = elfe$raw)
+  model <- cnorm(raw ~ group, data = elfe)
 }
 }
 \references{
-Lenhard, W. & Schneider, W.(2006). Ein Leseverstaendnistest fuer Erst- bis Sechstklaesser. Goettingen/Germany: Hogrefe.
+Lenhard, W. & Schneider, W. (2006). Ein Leseverstaendnistest fuer Erst- bis Sechstklaesser. Goettingen/Germany: Hogrefe.
 }
 \concept{reading comprehension}
 \keyword{datasets}

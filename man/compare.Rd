@@ -17,9 +17,9 @@ compare(
 )
 }
 \arguments{
-\item{model1}{First model object (distribution-free, beta-binomial, CMP, or shash)}
+\item{model1}{First model object (distribution-free, beta-binomial, normal, CMP, or SHASH)}
 
-\item{model2}{Second model object (distribution-free, beta-binomial, CMP, or shash)}
+\item{model2}{Second model object (distribution-free, beta-binomial, normal, CMP, or SHASH)}
 
 \item{percentiles}{Vector with percentile scores, ranging from 0 to 1 (exclusive)}
 
@@ -35,7 +35,8 @@ compare(
 
 \item{discrete}{Logical indicating whether discrete models (beta-binomial and CMP)
 are displayed with their exact discrete quantiles as step functions (\code{TRUE})
-or with smooth continuous curves (\code{FALSE}, default). Ignored for Taylor and shash models.}
+or with smooth continuous curves (\code{FALSE}, default). Ignored for Taylor,
+normal, and SHASH models.}
 }
 \value{
 A ggplot object showing the comparison of both models
@@ -43,10 +44,11 @@ A ggplot object showing the comparison of both models
 \description{
 This function creates a visualization comparing two norm models by displaying
 their percentile curves. The first model is shown with solid lines, the second
-with dashed lines. If age and score vectors are provided, manifest percentiles
-are displayed as dots. The function works with regular cnorm models (Taylor polynomials),
-beta-binomial models, Conway-Maxwell-Poisson (CMP) models, and shash models,
-allowing comparison between different model types.
+with dashed lines. If age and score vectors are provided (or stored inside the
+model objects), manifest percentiles are displayed as dots. The function works
+with distribution-free Taylor polynomial models (\code{cnorm}) and all
+parametric families (beta-binomial, normal, CMP / Poisson, and SHASH),
+allowing direct comparison across model types.
 }
 \details{
 For discrete count and accuracy models (beta-binomial and CMP), smooth continuous curves
@@ -55,16 +57,16 @@ continuity-corrected (mid-p) quantiles consistent with \code{\link{plot.cnormCMP
 the derived norm scores. For beta-binomial models, smooth lines are based on the
 underlying beta (mixing) distribution. Setting \code{discrete = TRUE} displays the exact
 discrete quantiles as step functions. The parameter has no effect on continuous models
-(Taylor polynomials or shash).
+(Taylor polynomials, normal, or SHASH).
 
-Observation weights (e.g. post-stratification or frequency weights) are fully respected
-in the computation of manifest percentiles, age group centers, and all fit indices
-(R-squared, Bias, RMSE, and MAD).
+Observation weights (e.g. post-stratification or frequency weights) and
+descending scale orientation (\code{descend = TRUE}) are respected in the
+percentile curves, manifest percentiles, age group centers, and all fit
+indices (R-squared, Bias, RMSE, and MAD).
 }
 \seealso{
 Other plot:
 \code{\link[=plot.cnormBetaBinomial]{plot.cnormBetaBinomial()}},
-\code{\link[=plot.cnormBetaBinomial2]{plot.cnormBetaBinomial2()}},
 \code{\link[=plotDensity]{plotDensity()}},
 \code{\link[=plotDerivative]{plotDerivative()}},
 \code{\link[=plotNorm]{plotNorm()}},

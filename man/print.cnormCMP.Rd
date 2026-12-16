@@ -7,9 +7,9 @@
 \method{print}{cnormCMP}(x, ...)
 }
 \arguments{
-\item{x}{A cnormCMP object}
+\item{x}{A \code{cnormCMP} object.}
 
-\item{...}{Additional arguments}
+\item{...}{Additional arguments (unused).}
 }
 \description{
 Print method for CMP objects

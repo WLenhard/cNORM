@@ -46,7 +46,6 @@ continuous models (Taylor and SHASH), it displays the probability density functi
 Other plot:
 \code{\link[=compare]{compare()}},
 \code{\link[=plot.cnormBetaBinomial]{plot.cnormBetaBinomial()}},
-\code{\link[=plot.cnormBetaBinomial2]{plot.cnormBetaBinomial2()}},
 \code{\link[=plotDerivative]{plotDerivative()}},
 \code{\link[=plotNorm]{plotNorm()}},
 \code{\link[=plotNormCurves]{plotNormCurves()}},

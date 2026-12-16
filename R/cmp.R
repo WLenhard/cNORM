@@ -1,6 +1,6 @@
 # =============================================================================
 # Conway-Maxwell-Poisson (CMP) regression for continuous norming of count data
-# (e.g., speeded tests). Analogue to the shash and beta-binomial modules.
+# (e.g., speeded tests, error counts, symptom counts).
 # =============================================================================
 
 #' Admissible range of log(nu): nu in [exp(-3), exp(3)] = [0.05, 20.1].
@@ -11,169 +11,70 @@ CMP_LOG_NU_RANGE <- c(-3, 3)
 
 #' Fit a Conway-Maxwell-Poisson (CMP) Regression Model for Continuous Norming
 #'
-#' This function fits a Conway-Maxwell-Poisson regression model (Conway & Maxwell, 1962;
-#' Shmueli et al., 2005) for continuous norming of count data, e.g., speeded tests where
-#' the raw score is the number of correctly processed items within a time limit. Both
-#' the location parameter mu(age) and the dispersion parameter nu(age) vary smoothly as
-#' polynomial functions of age (or any other continuous predictor). In contrast to the
-#' Poisson model, the CMP distribution does not force variance = mean: it can model
-#' over-dispersion (nu < 1), equi-dispersion (nu = 1, Poisson) and under-dispersion
-#' (nu > 1).
+#' Fits a Conway-Maxwell-Poisson regression model (Conway & Maxwell, 1962;
+#' Shmueli et al., 2005) for continuous norming of count data, e.g., speeded tests
+#' where the raw score is the number of correctly processed items within a time
+#' limit, or error/symptom counts (with \code{descend = TRUE}). Both the location
+#' parameter \code{mu(age)} and the dispersion parameter \code{nu(age)} vary
+#' smoothly as polynomial functions of age (log link). Unlike Poisson regression,
+#' CMP models over-dispersion (\code{nu < 1}), equi-dispersion (\code{nu = 1},
+#' Poisson), and under-dispersion (\code{nu > 1}).
 #'
 #' @section Parameterization:
 #' The probability mass function is
 #' \deqn{P(Y = y) = \frac{1}{Z(\mu, \nu)} \left(\frac{\mu^y}{y!}\right)^\nu, \quad
 #'   Z(\mu, \nu) = \sum_{j=0}^{\infty} \left(\frac{\mu^j}{j!}\right)^\nu}
-#' i.e., the Poisson kernel raised to the power nu. This is the classical CMP
-#' distribution with rate \eqn{\lambda = \mu^\nu}. \strong{Note:} the coefficients are
-#' therefore \emph{not} those of \pkg{COMPoissonReg}, which models \eqn{\lambda} (or
-#' the mean in its mean-parametrized variants) directly. Modelling \eqn{\mu} instead of
-#' \eqn{\lambda} (i) makes mu interpretable as an approximate mean,
-#' \eqn{E(Y) \approx \mu - (\nu - 1)/(2\nu)}, with \eqn{Var(Y) \approx \mu/\nu}
-#' (the exact moments are available via \code{\link{predictMoments}}),
-#' (ii) decouples the location and dispersion parameters, which stabilizes the optimization
-#' and the standard errors, and (iii) yields trivial starting values (a Poisson regression).
-#' The model is
+#' with classical rate \eqn{\lambda = \mu^\nu}. The regression model is
 #' \deqn{\log \mu(a) = \sum_{k=0}^{K_\mu} \beta_k a^k, \qquad
 #'       \log \nu(a) = \sum_{k=0}^{K_\nu} \gamma_k a^k}
-#' with standardized age \code{a = (age - mean(age)) / sd(age)}.
-#' The coefficients refer to the log scale; only the intercepts refer to the mean age.
+#' in standardized age \code{a = (age - mean(age)) / sd(age)}.
 #'
 #' @section Right-truncated model:
-#' Many speeded tests have a finite number of items on the test sheet. If \code{max_score}
-#' is given, the CMP distribution is truncated to \eqn{\{0, 1, \dots, M\}} with
-#' \eqn{M} = \code{max_score} (the normalizing constant is summed up to \eqn{M} only), so that no
-#' probability mass is assigned to impossible scores and percentile ranks are properly
-#' normalized at the ceiling. In this case, mu and nu are the parameters of the
-#' \emph{truncated} distribution and the approximations of mean and variance above no
-#' longer hold near the ceiling; use \code{\link{predictMoments}} for exact moments.
-#'
-#' @section Shape flexibility:
-#' For large mu, the skewness of the CMP distribution is approximately
-#' \eqn{1/\sqrt{\mu\nu}}, i.e., the shape is nearly determined by mean and variance. If
-#' skewness or kurtosis vary independently across age, the SHASH model
-#' (\code{\link{cnorm.shash}}) or the distribution-free approach are more flexible.
+#' If \code{max_score} is supplied, the CMP distribution is right-truncated to
+#' \eqn{\{0, 1, \dots, M\}} with \eqn{M = \text{max\_score}}, so no probability
+#' mass is assigned to impossible scores.
 #'
 #' @section Name collision:
-#' \pkg{COMPoissonReg} also exports functions named \code{dcmp}, \code{pcmp}, \code{qcmp}
-#' and \code{rcmp}, but with the arguments \code{(lambda, nu)}. If both packages are
-#' attached, the one attached last masks the other and calls such as
-#' \code{dcmp(x, 8, 1)} are silently interpreted with a different parameterization. Use
-#' the explicit \code{cNORM::dcmp()} or \code{COMPoissonReg::dcmp()} in this case.
+#' \pkg{COMPoissonReg} also exports \code{dcmp}, \code{pcmp}, \code{qcmp}, and
+#' \code{rcmp} using \code{(lambda, nu)}. Use \code{cNORM::dcmp()} explicitly if
+#' both packages are attached.
 #'
-#' @param age A numeric vector of predictor values (typically age, but can be any continuous predictor).
-#' @param score A numeric vector of raw scores. Must be the same length as age and must
-#'   consist of non-negative integers (counts).
-#' @param weights An optional numeric vector of non-negative weights for each observation.
-#'   If NULL (default), all observations are weighted equally. Weights enter the
-#'   likelihood as multipliers (e.g., post-stratification weights). AIC, BIC and the
-#'   Hessian-based standard errors are strictly valid only for frequency weights; the
-#'   sample size used in BIC is the number of rows.
-#' @param mu_degree Integer (>= 1) specifying the degree of the polynomial for log(mu(age)).
-#'   Default is 3. Note that the polynomial acts on the log scale, so lower degrees
-#'   than in the Taylor or shash approaches are often sufficient.
-#' @param nu_degree Integer specifying the degree of the polynomial for log(nu(age)).
-#'   Default is 2. Use \code{0} for a constant but estimated dispersion, and \code{NULL}
-#'   to fix the dispersion at the value given in \code{nu} (\code{nu = 1} yields a
-#'   Poisson regression). Recommendation: keep \code{nu_degree} low to avoid overfitting.
-#' @param nu Fixed dispersion parameter (must be > 0), used only if \code{nu_degree} is NULL.
-#'   Default is 1. Values < 1: over-dispersion; > 1: under-dispersion.
-#' @param control An optional list of control parameters passed to \code{optim}. Any
-#'   parameters not specified are filled with defaults:
-#'   \itemize{
-#'     \item \code{factr}: Controls precision of optimization (default: 1e3). A less extreme
-#'       value than in the shash module is used because the normalizing constant is evaluated
-#'       with a finite truncation tolerance, which limits attainable function precision.
-#'     \item \code{maxit}: Maximum number of iterations (default: n_parameters * 200)
-#'     \item \code{lmm}: Memory limit for L-BFGS-B (default: min(n_parameters, 20))
-#'   }
-#' @param scale Character string or numeric vector specifying the type of norm scale for output.
-#'   This affects the scaling of derived norm scores but does not influence model fitting:
-#'   \itemize{
-#'     \item "T": T-scores (mean = 50, SD = 10) - default
-#'     \item "IQ": IQ-like scores (mean = 100, SD = 15)
-#'     \item "z": z-scores (mean = 0, SD = 1)
-#'     \item c(M, SD): Custom scale with specified mean M and standard deviation SD
-#'   }
-#' @param max_terms Maximum number of terms used to evaluate the normalizing constant
-#'   Z(mu, nu). Default (NULL) is \code{max(2000, 20 * max(score))}. Increase only if
-#'   a warning indicates that the series did not converge. The value is stored in the
-#'   model and also applied in \code{predict}, \code{normTable} and \code{plot}.
-#' @param tol Relative truncation tolerance for the normalizing constant (default 1e-12).
-#'   Also stored and re-used in all downstream functions.
-#' @param plot Logical indicating whether to automatically display a diagnostic plot of the
-#'   fitted model. Default is TRUE.
-#' @param max_score Optional positive integer: the maximum attainable raw score (e.g., the
-#'   number of items on the sheet). If given, the distribution is right-truncated at this
-#'   value (see section "Right-truncated model"). Default \code{NULL}: no ceiling.
+#' @param age Numeric vector of predictor values (typically age).
+#' @param score Numeric vector of non-negative integer counts, same length as \code{age}.
+#' @param weights Optional numeric vector of non-negative observation weights.
+#' @param mu_degree Positive integer polynomial degree for \code{log(mu(age))} (default 3).
+#' @param nu_degree Non-negative integer polynomial degree for \code{log(nu(age))}
+#'   (default 2; \code{0} = constant estimated dispersion), or \code{NULL} to fix
+#'   dispersion at \code{nu} (\code{nu = 1} yields Poisson regression).
+#' @param nu Fixed dispersion (> 0, default 1), used when \code{nu_degree = NULL}.
+#' @param control Optional control list passed to \code{\link[stats]{optim}}
+#'   (defaults: \code{factr = 1e3}, \code{maxit = n_param * 200},
+#'   \code{lmm = min(n_param, 20)}).
+#' @param scale Norm scale: \code{"T"} (default), \code{"IQ"}, \code{"z"},
+#'   \code{"percentile"}, or \code{c(M, SD)}.
+#' @param max_terms Maximum number of series terms for \eqn{Z(\mu, \nu)}
+#'   (default \code{max(2000, 20 * max(score))}).
+#' @param tol Relative truncation tolerance for the series (default \code{1e-12}).
+#' @param plot Logical; display diagnostic percentile plot (default \code{TRUE}).
+#' @param max_score Optional positive integer ceiling for right-truncation
+#'   (default \code{NULL}: unbounded counts).
 #' @param start Optional list with numeric vectors \code{mu} and (optionally) \code{nu}
-#'   containing starting values for the polynomial coefficients (on the scale of
-#'   \code{mu_est} / \code{nu_est}, i.e., of a previously fitted model). Shorter vectors
-#'   are padded with zeros, which allows warm starts from lower polynomial degrees.
-#'   If the optimization fails from these values, the default starting values are used.
+#'   for warm-starting the optimizer.
+#' @param descend Logical; if \code{TRUE}, lower raw counts (e.g., error or symptom
+#'   counts) receive higher norm scores. Default \code{FALSE}.
 #'
-#' @return An object of class "cnormCMP" containing the fitted model results. This is a list with:
-#'   \item{mu_est}{Coefficients of the polynomial for log(mu(age)). The first coefficient is the intercept.}
-#'   \item{nu_est}{Coefficients of the polynomial for log(nu(age)); NULL if nu is fixed.}
-#'   \item{nu}{The fixed dispersion value (relevant if \code{nu_degree} is NULL).}
-#'   \item{se}{Standard errors of all estimated coefficients (NA where they could not be computed).}
-#'   \item{mu_degree, nu_degree}{The polynomial degrees used.}
-#'   \item{max_score}{The ceiling used for right-truncation (NULL if none).}
-#'   \item{at_bound}{Logical; TRUE if the predictor of log(nu) reached the admissible range
-#'     at an observed age (standard errors and Wald tests are then not valid).}
-#'   \item{vcov}{Covariance matrix of the coefficients (mu coefficients first); NULL if unavailable.}
-#'   \item{result}{Output from \code{optim} and the data attributes needed for prediction.
-#'     \emph{Note:} the optimizer works in an orthogonalized (QR) parameterization of the
-#'     polynomials for numerical stability; \code{result$par} and \code{result$hessian}
-#'     refer to this parameterization. Use \code{mu_est}, \code{nu_est}, \code{se} and
-#'     \code{vcov} for coefficients on the usual polynomial scale.}
+#' @return An object of class \code{c("cnormCMP", "cnormFit")} containing
+#'   \code{mu_est}, \code{nu_est}, \code{nu}, \code{se}, \code{mu_degree},
+#'   \code{nu_degree}, \code{max_score}, \code{at_bound}, \code{descend},
+#'   \code{vcov}, \code{data}, and \code{result}.
 #'
-#' @details
-#' Parameters are estimated by maximum likelihood with L-BFGS-B and analytic gradients.
-#' The CMP distribution belongs to the exponential family in (log lambda, -nu), so the
-#' score equations are simple moment conditions: the gradient with respect to the linear
-#' predictors only requires E(Y) and E(log Y!) under the current CMP distribution, which
-#' are obtained from the same truncated series as the normalizing constant. Series
-#' evaluation is vectorized, truncation is adaptive with a rigorous geometric tail bound,
-#' and observations sharing the same (mu, nu) (e.g., age groups) are evaluated only once.
-#'
-#' \subsection{Differences to the beta-binomial and shash models}{
-#' The (untruncated) CMP distribution has an unbounded support. It is appropriate for
-#' speeded tests and other open-ended counts. For tests with a fixed number of items and
-#' a hard ceiling (accuracy tests), the beta-binomial model respects this bound, whereas
-#' the untruncated CMP model assigns (small) probability mass to scores above the ceiling.
-#' Use \code{max_score} for speeded tests with a finite number of items.
-#' }
-#'
-#' @note
-#' \itemize{
-#'   \item Raw scores must be non-negative integers.
-#'   \item The dispersion is restricted to nu in [0.05, 20] by clamping the predictor of
-#'     log(nu).
-#'   \item Polynomial models can exhibit edge effects; predict outside the observed age range
-#'     with caution.
-#'   \item Because the distribution is discrete, norm tables are step-like in the raw score.
-#'   \item AIC/BIC are not comparable between the discrete CMP model and continuous
-#'     (shash) or distribution-free models.
-#' }
-#'
-#' @seealso \code{\link{cnorm.shash}}, \code{\link{autoselect.cmp}},
-#'   \code{\link{normTable.cmp}}, \code{\link{dcmp}}, \code{\link{predictMoments}}
+#' @seealso \code{\link{cnorm}}, \code{\link{cnorm.shash}},
+#'   \code{\link{autoselect.cmp}}, \code{\link{normTable.cmp}},
+#'   \code{\link{dcmp}}, \code{\link{predictMoments}}
 #'
 #' @examples
 #' \dontrun{
-#' # Basic usage
 #' model <- cnorm.cmp(age = speed$age, score = speed$fluency)
-#'
-#' # Constant but estimated dispersion
-#' model0 <- cnorm.cmp(speed$age, speed$fluency, mu_degree = 3, nu_degree = 0)
-#'
-#' # Poisson regression (dispersion fixed to 1)
-#' model_pois <- cnorm.cmp(speed$age, speed$fluency, nu_degree = NULL, nu = 1)
-#'
-#' # Right-truncated at the number of items on the sheet
-#' model_t <- cnorm.cmp(speed$age, speed$fluency, max_score = 80)
-#'
 #' summary(model, age = speed$age, score = speed$fluency)
 #' AIC(model); BIC(model)
 #' normTable.cmp(model, ages = c(8, 9), start = 0, end = 80)
@@ -182,17 +83,17 @@ CMP_LOG_NU_RANGE <- c(-3, 3)
 #' @author Wolfgang Lenhard
 #' @references
 #' Conway, R. W., & Maxwell, W. L. (1962). A queuing model with state dependent service rates.
-#' *Journal of Industrial Engineering*, 12, 132-136.
+#' \emph{Journal of Industrial Engineering}, 12, 132-136.
 #'
 #' Shmueli, G., Minka, T. P., Kadane, J. B., Borle, S., & Boatwright, P. (2005). A useful
 #' distribution for fitting discrete data: revival of the Conway-Maxwell-Poisson distribution.
-#' *Journal of the Royal Statistical Society C*, 54(1), 127-142.
+#' \emph{Journal of the Royal Statistical Society C}, 54(1), 127-142.
 #'
 #' Sellers, K. F., & Shmueli, G. (2010). A flexible regression model for count data.
-#' *The Annals of Applied Statistics*, 4(2), 943-961.
+#' \emph{The Annals of Applied Statistics}, 4(2), 943-961.
 #'
 #' Huang, A. (2017). Mean-parametrized Conway-Maxwell-Poisson regression models for dispersed
-#' counts. *Statistical Modelling*, 17(6), 359-380.
+#' counts. \emph{Statistical Modelling}, 17(6), 359-380.
 #'
 #' @export
 cnorm.cmp <- function(age,
@@ -207,40 +108,33 @@ cnorm.cmp <- function(age,
                       tol = 1e-12,
                       plot = TRUE,
                       max_score = NULL,
-                      start = NULL) {
+                      start = NULL,
+                      descend = FALSE) {
   # ---- Input validation -------------------------------------------------
   if (!is.numeric(age) || !is.numeric(score)) {
     stop("'age' and 'score' must be numeric vectors.")
   }
-
   if (length(age) != length(score)) {
     stop("Length of 'age' and 'score' must be the same.")
   }
-
   if (!is.null(weights)) {
-    if (!is.numeric(weights)) {
-      stop("'weights' must be a numeric vector.")
-    }
+    if (!is.numeric(weights)) stop("'weights' must be a numeric vector.")
     if (length(weights) != length(age)) {
       stop("Length of 'weights' must match length of 'age' and 'score'.")
     }
   }
-
   if (!is.numeric(mu_degree) || length(mu_degree) != 1L || !is.finite(mu_degree) ||
       mu_degree < 1 || mu_degree != round(mu_degree)) {
     stop("'mu_degree' must be a positive integer.")
   }
-
   if (!is.null(nu_degree) &&
       (!is.numeric(nu_degree) || length(nu_degree) != 1L || !is.finite(nu_degree) ||
        nu_degree < 0 || nu_degree != round(nu_degree))) {
     stop("'nu_degree' must be NULL (fixed nu) or a non-negative integer (0 = constant nu).")
   }
-
   if (!is.numeric(nu) || length(nu) != 1L || !is.finite(nu) || nu <= 0) {
     stop("'nu' must be a single positive number.")
   }
-
   if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) || tol <= 0 || tol >= 1) {
     stop("'tol' must be a single number in (0, 1).")
   }
@@ -251,38 +145,21 @@ cnorm.cmp <- function(age,
     stop("'start' must be NULL or a list with elements 'mu' and (optionally) 'nu'.")
   }
 
-  # validate 'scale' early with explicit errors. Accepts integer vectors as well.
-  if (is.numeric(scale) && length(scale) == 2 && all(is.finite(scale)) && scale[2] > 0) {
-    scaleM <- scale[1]
-    scaleSD <- scale[2]
-  } else if (is.character(scale) && length(scale) == 1) {
-    scaleM <- switch(scale,
-                     "T" = 50,
-                     "IQ" = 100,
-                     "z" = 0,
-                     stop("Unknown scale '", scale,
-                          "'. Use 'T', 'IQ', 'z', or a numeric vector c(M, SD)."))
-    scaleSD <- switch(scale, "T" = 10, "IQ" = 15, "z" = 1)
-  } else {
-    stop("'scale' must be 'T', 'IQ', 'z', or a numeric vector c(M, SD) with SD > 0.")
-  }
+  sc <- .cnorm_resolve_scale(scale)
+  scaleM  <- sc$M
+  scaleSD <- sc$SD
 
   # Prepare vectors
   vectors_to_check <- list(age = age, score = score)
-  if (!is.null(weights)) {
-    vectors_to_check$weights <- weights
-  }
+  if (!is.null(weights)) vectors_to_check$weights <- weights
 
-  # Check if filtering needed
   needs_filtering <- any(vapply(vectors_to_check, function(x) any(!is.finite(x)), logical(1)))
-
   if (needs_filtering) {
     message("Vector(s) contained non-finite values (NA, NaN, Inf). These cases will be removed.")
-    tmp <- do.call(filter_complete, c(vectors_to_check, verbose = FALSE))
-    age <- tmp[[1]]
-    score <- tmp[[2]]
-    if (!is.null(weights))
-      weights <- tmp[[3]]
+    tmp <- do.call(filter_complete, vectors_to_check)
+    age   <- tmp[[1L]]
+    score <- tmp[[2L]]
+    if (!is.null(weights)) weights <- tmp[[3L]]
   }
 
   # The CMP model is a model for counts
@@ -296,18 +173,13 @@ cnorm.cmp <- function(age,
   score <- round(score)
 
   if (!is.null(weights)) {
-    if (any(weights < 0)) {
-      stop("'weights' must be non-negative.")
-    }
-    if (sum(weights) <= 0) {
-      stop("'weights' must have a positive sum.")
-    }
+    if (any(weights < 0)) stop("'weights' must be non-negative.")
+    if (sum(weights) <= 0) stop("'weights' must have a positive sum.")
   }
 
-  if(is.null(max_score)){
+  if (is.null(max_score)) {
     message("'max_score' not set. Assuming positively unbounded (open-ended) range of score values. Please set 'max_score' if there is an upper limit.")
   }
-
   if (!is.null(max_score) && any(score > max_score)) {
     stop("'score' contains values above 'max_score' (maximum observed: ", max(score),
          ", max_score: ", max_score, ").")
@@ -331,13 +203,11 @@ cnorm.cmp <- function(age,
     max_terms <- max(2000L, as.integer(ceiling(20 * max(score))))
   }
 
-  # ---- Standardize age (inline: identical formula is used in prediction) ---
+  # ---- Standardize age ----------------------------------------------------
   age_mean <- mean(age)
-  age_std <- (age - age_mean) / age_sd
+  age_std  <- (age - age_mean) / age_sd
 
   # ---- Design matrices in an orthogonalized (QR) basis --------------------
-  # Raw polynomials of degree >= 3 are strongly collinear. The optimizer therefore
-  # works with Z = X T^{-1} (orthogonal columns); coefficients are mapped back below.
   X_mu <- cmp_design(age_std, mu_degree)
   b_mu <- cmp_basis(X_mu)
   Z_mu <- b_mu$Z
@@ -354,8 +224,7 @@ cnorm.cmp <- function(age,
   fixed_nu <- if (use_varying_nu) NULL else nu
   n_mu <- ncol(Z_mu)
 
-  # ---- Starting values -----------------------------------------------------
-  # Default: Poisson regression for mu, moment-based start for nu
+  # ---- Starting values ----------------------------------------------------
   initial_params <- cmp_start_values(Z_mu, Z_nu, score, weights)
   n_param <- length(initial_params)
 
@@ -368,37 +237,23 @@ cnorm.cmp <- function(age,
     if (use_varying_nu && !is.null(start$nu)) {
       s[n_mu + seq_len(ncol(Z_nu))] <- drop(b_nu$T %*% cmp_pad(start$nu, ncol(Z_nu)))
     }
-    if (all(is.finite(s))) {
-      starts[[length(starts) + 1L]] <- s
-    }
+    if (all(is.finite(s))) starts[[length(starts) + 1L]] <- s
   }
   starts[[length(starts) + 1L]] <- initial_params
 
-  # Conservative last-resort start: constant location, nu = 1
   conservative <- initial_params
   conservative[seq_len(n_mu)] <- c(log(max(stats::median(score), 0.5)), rep(0, n_mu - 1L))
-  if (use_varying_nu) {
-    conservative[n_mu + seq_len(ncol(Z_nu))] <- 0
-  }
+  if (use_varying_nu) conservative[n_mu + seq_len(ncol(Z_nu))] <- 0
   starts[[length(starts) + 1L]] <- conservative
 
-  control_defaults <- list(factr = 1e3,
-                           maxit = n_param * 200,
-                           lmm = min(n_param, 20))
-  control <- if (is.null(control))
-    control_defaults
-  else
-    utils::modifyList(control_defaults, control)
+  control_defaults <- list(factr = 1e3, maxit = n_param * 200L, lmm = min(n_param, 20L))
+  control <- if (is.null(control)) control_defaults else utils::modifyList(control_defaults, control)
 
-  # Objective with analytic gradient; function value and gradient share one
-  # evaluation of the series (cached for identical parameter vectors).
-  # No box constraints: the admissible range of nu is enforced by clamping the
-  # predictor of log(nu) inside the likelihood.
   obj <- cmp_make_objective(Z_mu, Z_nu, score, weights, fixed_nu, tol, max_terms, max_score)
 
   run_optim <- function(par0, ctrl) {
     tryCatch(
-      optim(par0, obj$fn, gr = obj$gr, method = "L-BFGS-B", hessian = TRUE, control = ctrl),
+      stats::optim(par0, obj$fn, gr = obj$gr, method = "L-BFGS-B", hessian = TRUE, control = ctrl),
       error = function(e) NULL
     )
   }
@@ -408,9 +263,8 @@ cnorm.cmp <- function(age,
   for (i in seq_along(starts)) {
     ctrl <- control
     if (i > 1L && i == length(starts)) {
-      # last resort: relaxed precision, more iterations
       ctrl$factr <- if (is.null(ctrl$factr)) 1e4 else ctrl$factr * 10
-      ctrl$maxit <- if (is.null(ctrl$maxit)) 1000 else ctrl$maxit * 2
+      ctrl$maxit <- if (is.null(ctrl$maxit)) 1000L else ctrl$maxit * 2L
     }
     result <- run_optim(starts[[i]], ctrl)
     if (!invalid(result)) break
@@ -424,110 +278,95 @@ cnorm.cmp <- function(age,
          "Try reducing the polynomial degrees, fixing nu (nu_degree = NULL) or increasing 'max_terms'.")
   }
 
-  # Check convergence
   if (result$convergence != 0) {
     warning(
-      "Optimization did not converge (code: ",
-      result$convergence,
+      "Optimization did not converge (code: ", result$convergence,
       "). Consider adjusting control parameters or degrees of the polynomials. Check percentile curves for plausibility."
     )
   }
 
-  # ---- Back-transform coefficients to the polynomial scale ----------------
-  par_Z <- result$par
-  mu_Z <- par_Z[seq_len(n_mu)]
-  nu_Z <- if (use_varying_nu) par_Z[n_mu + seq_len(ncol(Z_nu))] else NULL
-  mu_est <- drop(backsolve(b_mu$T, mu_Z))
-  nu_est <- if (use_varying_nu) drop(backsolve(b_nu$T, nu_Z)) else NULL
+  # ---- Back-transform coefficients & covariance to raw polynomial scale ---
+  bases   <- if (use_varying_nu) list(mu = b_mu, nu = b_nu) else list(mu = b_mu)
+  p_names <- c(
+    paste0("log(mu)_", 0:mu_degree),
+    if (use_varying_nu) paste0("log(nu)_", 0:nu_degree) else NULL
+  )
+  bt <- .cnorm_qr_backtransform(
+    par_Z       = result$par,
+    hessian_Z   = result$hessian,
+    bases       = bases,
+    param_names = p_names
+  )
+  result$hessian <- bt$hessian_Z
+  mu_est   <- bt$est$mu
+  nu_est   <- if (use_varying_nu) bt$est$nu else NULL
+  se       <- bt$se
+  vcov_raw <- bt$vcov
 
-  # ---- Admissible range of nu: check the predictor at the observed ages ---
+  # ---- Admissible range of nu: check the predictor at observed ages -------
   nu_at_bound <- FALSE
   if (use_varying_nu) {
+    nu_Z <- result$par[n_mu + seq_len(ncol(Z_nu))]
     eta_nu_obs <- drop(Z_nu %*% nu_Z)
-    nu_at_bound <- any(eta_nu_obs <= CMP_LOG_NU_RANGE[1] + 1e-6 |
-                         eta_nu_obs >= CMP_LOG_NU_RANGE[2] - 1e-6)
+    nu_at_bound <- any(eta_nu_obs <= CMP_LOG_NU_RANGE[1L] + 1e-6 |
+                         eta_nu_obs >= CMP_LOG_NU_RANGE[2L] - 1e-6)
     if (nu_at_bound) {
       warning(
         "The predictor of log(nu) reached the admissible range [",
-        round(exp(CMP_LOG_NU_RANGE[1]), 2), ", ", round(exp(CMP_LOG_NU_RANGE[2]), 1),
+        round(exp(CMP_LOG_NU_RANGE[1L]), 2), ", ", round(exp(CMP_LOG_NU_RANGE[2L]), 1),
         "] at observed ages. The likelihood is flat there; standard errors and Wald tests ",
         "are not valid. Consider reducing the degree of the dispersion polynomial."
       )
     }
   }
 
-  # ---- Standard errors on the polynomial scale -----------------------------
-  # Hessian is symmetrized; covariance in the QR basis is mapped back via
-  # Cov_raw = B Cov_Z B', B = blockdiag(T_mu^-1, T_nu^-1).
-  H <- result$hessian
-  H <- (H + t(H)) / 2
-  result$hessian <- H
-
-  se <- rep(NA_real_, n_param)
-  vcov_raw <- NULL
-  cov_Z <- tryCatch(solve(H), error = function(e) NULL)
-  if (is.null(cov_Z) || any(!is.finite(cov_Z))) {
-    warning("Could not compute standard errors: Hessian matrix issue")
-  } else {
-    B <- matrix(0, n_param, n_param)
-    B[seq_len(n_mu), seq_len(n_mu)] <- backsolve(b_mu$T, diag(n_mu))
-    if (use_varying_nu) {
-      idx_nu <- n_mu + seq_len(ncol(Z_nu))
-      B[idx_nu, idx_nu] <- backsolve(b_nu$T, diag(ncol(Z_nu)))
-    }
-    vcov_raw <- B %*% cov_Z %*% t(B)
-    vcov_raw <- (vcov_raw + t(vcov_raw)) / 2
-    d <- diag(vcov_raw)
-    if (any(d < 0, na.rm = TRUE)) {
-      warning("Hessian is not positive definite; standard errors are set to NA where invalid.")
-      d[d < 0] <- NA
-    }
-    se <- sqrt(d)
-  }
-
-  # ---- Store attributes ------------------------------------------------------
+  # ---- Store attributes ---------------------------------------------------
   grad_final <- tryCatch(obj$gr(result$par), error = function(e) NA_real_)
-  attr(result, "age_mean") <- age_mean
-  attr(result, "age_sd") <- age_sd
-  attr(result, "ageMin") <- min(age)
-  attr(result, "ageMax") <- max(age)
-  attr(result, "score_mean") <- mean(score)
-  attr(result, "score_sd") <- stats::sd(score)
-  attr(result, "max") <- max(score)
-  attr(result, "min") <- min(score)
-  attr(result, "N") <- length(score)
-  attr(result, "scaleMean") <- scaleM
-  attr(result, "scaleSD") <- scaleSD
-  attr(result, "nu") <- nu
-  attr(result, "max_terms") <- max_terms
-  attr(result, "tol") <- tol
-  attr(result, "max_score") <- max_score
-  attr(result, "weighted") <- !is.null(weights)
+  attr(result, "age_mean")         <- age_mean
+  attr(result, "age_sd")           <- age_sd
+  attr(result, "ageMin")           <- min(age)
+  attr(result, "ageMax")           <- max(age)
+  attr(result, "score_mean")       <- mean(score)
+  attr(result, "score_sd")         <- stats::sd(score)
+  attr(result, "max")              <- max(score)
+  attr(result, "min")              <- min(score)
+  attr(result, "N")                <- length(score)
+  attr(result, "scaleMean")        <- scaleM
+  attr(result, "scaleSD")          <- scaleSD
+  attr(result, "nu")               <- nu
+  attr(result, "max_terms")        <- max_terms
+  attr(result, "tol")              <- tol
+  attr(result, "max_score")        <- max_score
+  attr(result, "weighted")         <- !is.null(weights)
+  attr(result, "descend")          <- isTRUE(descend)
   attr(result, "max_abs_gradient") <- if (all(is.na(grad_final))) NA_real_ else max(abs(grad_final), na.rm = TRUE)
+  attr(result, "hessian_cond")     <- bt$hessian_cond
 
-  # Create model object
+  fit_data <- data.frame(age = age, score = score)
+  if (!is.null(weights)) fit_data$weights <- weights
+
   model <- list(
-    mu_est = mu_est,
-    nu_est = nu_est,
-    nu = nu,
-    se = se,
+    mu_est    = mu_est,
+    nu_est    = nu_est,
+    nu        = nu,
+    se        = se,
     mu_degree = mu_degree,
     nu_degree = nu_degree,
     max_score = max_score,
-    at_bound = nu_at_bound,
-    vcov = vcov_raw,
-    result = result
+    at_bound  = nu_at_bound,
+    descend   = isTRUE(descend),
+    vcov      = vcov_raw,
+    data      = fit_data,
+    result    = result
   )
-
-  class(model) <- "cnormCMP"
+  class(model) <- c("cnormCMP", "cnormFit")
 
   if (plot) {
-    p <- plot.cnormCMP(model, age, score, weights = weights)
-    print(p)
+    print(plot.cnormCMP(model, age, score, weights = weights))
   }
-
-  return(model)
+  model
 }
+
 
 #' Conway-Maxwell-Poisson (CMP) Distribution
 #'
@@ -535,60 +374,28 @@ cnorm.cmp <- function(age,
 #' generation for the Conway-Maxwell-Poisson distribution in the (mu, nu)
 #' parameterization used by \code{\link{cnorm.cmp}}:
 #' \deqn{P(Y = y) \propto (\mu^y / y!)^\nu .}
-#' The classical rate parameter is \eqn{\lambda = \mu^\nu}. For \code{nu = 1}, the
-#' distribution is the Poisson distribution with mean \code{mu}.
-#'
-#' @section Name collision:
-#' \pkg{COMPoissonReg} exports functions with the same names but the arguments
-#' \code{(lambda, nu)}. If both packages are attached, the one attached last masks the
-#' other, and the same call is silently interpreted with a different parameterization.
-#' Use \code{cNORM::dcmp()} etc. explicitly, or convert with \code{lambda = mu^nu}.
+#' For \code{nu = 1}, the distribution is the Poisson distribution with mean \code{mu}.
 #'
 #' @name cmp
 #' @aliases dcmp pcmp qcmp rcmp
 #'
-#' @param x,q vector of quantiles (non-negative integers for \code{dcmp}).
-#' @param p vector of probabilities.
-#' @param n number of observations. If \code{length(n) > 1}, the length is taken to be the number required.
-#' @param mu location parameter (> 0, default 1); approximately the mean,
-#'   \eqn{E(Y) \approx \mu - (\nu - 1)/(2\nu)} (untruncated case).
-#' @param nu dispersion parameter (> 0, default 1). \code{nu < 1}: over-dispersion
-#'   (variance > mean); \code{nu > 1}: under-dispersion (variance < mean).
-#' @param log,log.p logical; if TRUE, probabilities are given as log(p).
-#' @param lower.tail logical; if TRUE (default), probabilities are P[X <= x], otherwise P[X > x].
-#' @param max_score optional ceiling \eqn{M}. If finite, the distribution is right-truncated to
-#'   \eqn{\{0, 1, \dots, M\}} (default \code{Inf}: no truncation).
-#'
-#' @details
-#' The normalizing constant is evaluated by a vectorized, adaptively truncated series
-#' with a rigorous geometric tail bound (relative error < 1e-12). The quantile function
-#' is computed by inversion of the cumulative sums (the cumulative distribution is
-#' computed only once per distinct pair (mu, nu)), and random numbers are generated by
-#' inversion.
+#' @param x,q Vector of quantiles (non-negative integers for \code{dcmp}).
+#' @param p Vector of probabilities.
+#' @param n Number of observations.
+#' @param mu Location parameter (> 0, default 1).
+#' @param nu Dispersion parameter (> 0, default 1). \code{nu < 1}: over-dispersion;
+#'   \code{nu > 1}: under-dispersion.
+#' @param log,log.p Logical; if TRUE, probabilities are given as log(p).
+#' @param lower.tail Logical; if TRUE (default), P[X <= x], otherwise P[X > x].
+#' @param max_score Optional ceiling \eqn{M} for right-truncation (default \code{Inf}).
 #'
 #' @return \code{dcmp} gives the mass, \code{pcmp} the distribution function,
-#' \code{qcmp} the quantile function, and \code{rcmp} generates random deviates.
+#'   \code{qcmp} the quantile function, and \code{rcmp} generates random deviates.
 #'
 #' @references
 #' Shmueli, G., Minka, T. P., Kadane, J. B., Borle, S., & Boatwright, P. (2005). A useful
 #' distribution for fitting discrete data: revival of the Conway-Maxwell-Poisson distribution.
 #' \emph{Journal of the Royal Statistical Society C}, 54(1), 127-142.
-#'
-#' @examples
-#' # Equals the Poisson distribution for nu = 1
-#' all.equal(dcmp(0:20, mu = 8, nu = 1), dpois(0:20, 8))
-#'
-#' # Under-dispersed (nu = 3) and over-dispersed (nu = 0.5) counts with similar mean
-#' x <- rcmp(1000, mu = 20, nu = 3)
-#' c(mean(x), var(x))
-#' y <- rcmp(1000, mu = 20, nu = 0.5)
-#' c(mean(y), var(y))
-#'
-#' qcmp(c(0.025, 0.5, 0.975), mu = 20, nu = 3)
-#' pcmp(20, mu = 20, nu = 3)
-#'
-#' # Right-truncated at 25
-#' sum(dcmp(0:25, mu = 20, nu = 1, max_score = 25))
 #'
 #' @export
 #' @rdname cmp
@@ -712,7 +519,7 @@ rcmp <- function(n, mu = 1, nu = 1, max_score = Inf) {
 # Internal computing engine
 # -----------------------------------------------------------------------------
 
-#' Validate the optional ceiling; returns NULL (no ceiling) or an integer
+#' Validate optional ceiling; returns NULL (no ceiling) or integer
 #' @keywords internal
 #' @noRd
 cmp_check_max_score <- function(max_score) {
@@ -725,38 +532,18 @@ cmp_check_max_score <- function(max_score) {
   as.integer(max_score)
 }
 
-#' Polynomial design matrix with intercept (degree 0 = intercept only)
+#' Polynomial design matrix (delegates to shared parametric core)
 #' @keywords internal
 #' @noRd
 cmp_design <- function(x, degree) {
-  if (degree < 1L) {
-    matrix(1, nrow = length(x), ncol = 1L)
-  } else {
-    cbind(1, outer(x, seq_len(degree), "^"))   # raw polynomial terms (NA-safe)
-  }
+  .cnorm_poly_design(x, degree)
 }
 
-#' Orthogonalized basis of a design matrix
-#'
-#' Returns Z and T with X = Z T, where Z has orthogonal columns scaled to unit mean
-#' square (the first column is the constant 1) and T is upper triangular with a positive
-#' diagonal. Coefficients in the two parameterizations are related by
-#' beta_Z = T beta_raw, i.e., beta_raw = T^{-1} beta_Z.
+#' Orthogonalized QR basis (delegates to shared parametric core)
 #' @keywords internal
 #' @noRd
 cmp_basis <- function(X) {
-  n <- nrow(X)
-  p <- ncol(X)
-  qrX <- qr(X, tol = 1e-10)
-  if (qrX$rank < p || any(qrX$pivot != seq_len(p))) {
-    stop("The polynomial design matrix is rank deficient. Reduce the polynomial degree.")
-  }
-  R <- qr.R(qrX)
-  Q <- qr.Q(qrX)
-  s <- sign(diag(R))
-  s[s == 0] <- 1
-  list(Z = sweep(Q, 2L, s, "*") * sqrt(n),
-       T = (s * R) / sqrt(n))
+  .cnorm_qr_basis(X)
 }
 
 #' Pad (or cut) a coefficient vector to a given length
@@ -769,7 +556,6 @@ cmp_pad <- function(v, len) {
 }
 
 #' Default truncation limit for the series, depending on the largest mu
-#' @param floor optional lower limit (e.g., the value stored in a fitted model)
 #' @keywords internal
 #' @noRd
 cmp_max_terms <- function(mu, floor = NULL) {
@@ -781,17 +567,11 @@ cmp_max_terms <- function(mu, floor = NULL) {
 }
 
 #' Group identical rows of one or more numeric key vectors
-#'
-#' @param keys List of numeric vectors of equal length.
-#' @return List with \code{rep} (index of one representative per group) and
-#'   \code{inv} (group index of every element).
 #' @keywords internal
 #' @noRd
 cmp_group <- function(keys) {
   n <- length(keys[[1L]])
-  if (n < 2L) {
-    return(list(rep = seq_len(n), inv = seq_len(n)))
-  }
+  if (n < 2L) return(list(rep = seq_len(n), inv = seq_len(n)))
   ord <- do.call(order, unname(keys))
   newgrp <- c(TRUE, rep(FALSE, n - 1L))
   for (k in keys) {
@@ -809,40 +589,13 @@ cmp_group <- function(keys) {
 #' @keywords internal
 #' @noRd
 cmp_row_cumsum <- function(E) {
-  if (nrow(E) == 1L) {
-    return(matrix(cumsum(E[1L, ]), nrow = 1L))
-  }
-  if (nrow(E) <= ncol(E)) {
-    return(t(apply(E, 1L, cumsum)))
-  }
-  # many rows, few columns: one vectorized step per column
-  for (j in seq_len(ncol(E))[-1L]) {
-    E[, j] <- E[, j] + E[, j - 1L]
-  }
+  if (nrow(E) == 1L) return(matrix(cumsum(E[1L, ]), nrow = 1L))
+  if (nrow(E) <= ncol(E)) return(t(apply(E, 1L, cumsum)))
+  for (j in seq_len(ncol(E))[-1L]) E[, j] <- E[, j] + E[, j - 1L]
   E
 }
 
-#' Evaluate the CMP series for a block of parameter pairs with a common truncation J
-#'
-#' With eta = log(mu), the log-terms are log t_j = nu * (j * eta - log(j!)), j = 0..J.
-#' The terms are log-concave in j with maximum at floor(mu); they are therefore
-#' normalized by the exact maximum (stable log-sum-exp). Since
-#' t_{j+1} / t_j = (mu / (j + 1))^nu is decreasing in j, the neglected tail after J is
-#' bounded by t_J * r / (1 - r) with r = (mu / (J + 1))^nu (valid for r < 1).
-#' If \code{exact = TRUE} (right-truncated distribution with J = max_score), the sum is
-#' finite and exact, so no tail bound is needed.
-#'
-#' @param eta,nu Vectors (length m) of log(mu) and nu.
-#' @param J Highest summation index.
-#' @param q Optional vector (length m): returns P(Y <= q) and P(Y > q).
-#' @param p Optional vector (length m): returns the smallest x with P(Y <= x) >= p.
-#' @param second Logical; also return E(Y^2).
-#' @param tol Relative tolerance of the tail bound.
-#' @param exact Logical; the series is the complete (finite) support.
-#' @param full Logical; also return the complete pmf and cdf (m x (J + 1) matrices).
-#'
-#' @return A list with logZ, EY, ElgF (= E[log Y!]), ok and optionally EY2, lower, upper,
-#'   quant, pmf, cdf.
+#' Evaluate the CMP series for a block of parameter pairs with common truncation J
 #' @keywords internal
 #' @noRd
 cmp_block <- function(eta, nu, J, q = NULL, p = NULL, second = FALSE, tol = 1e-12,
@@ -851,12 +604,12 @@ cmp_block <- function(eta, nu, J, q = NULL, p = NULL, second = FALSE, tol = 1e-1
   js <- 0:J
   lg <- lgamma(js + 1)
 
-  A <- outer(eta, js)                     # m x (J + 1): j * eta
-  A <- (A - rep(lg, each = m)) * nu       # nu * (j * eta - log j!)
+  A <- outer(eta, js)
+  A <- (A - rep(lg, each = m)) * nu
 
   jstar <- pmin(floor(exp(pmin(eta, 700))), J)
   mx <- nu * (jstar * eta - lgamma(jstar + 1))
-  E <- exp(A - mx)                        # relative terms, maximum equals 1
+  E <- exp(A - mx)
   S <- rowSums(E)
 
   out <- list(
@@ -869,7 +622,6 @@ cmp_block <- function(eta, nu, J, q = NULL, p = NULL, second = FALSE, tol = 1e-1
   if (exact) {
     out$ok <- is.finite(out$logZ)
   } else {
-    # Rigorous bound of the truncated tail (relative to the sum)
     r <- exp(nu * (eta - log(J + 1)))
     tail_rel <- E[, J + 1L] * r / pmax(1 - r, 1e-300) / S
     tail_rel[!(r < 1)] <- Inf
@@ -895,24 +647,6 @@ cmp_block <- function(eta, nu, J, q = NULL, p = NULL, second = FALSE, tol = 1e-1
 }
 
 #' Vectorized CMP series engine with adaptive truncation
-#'
-#' Rows are de-duplicated (identical mu, nu[, q or p] are evaluated once), binned by their
-#' estimated required truncation (powers of 2), and processed in memory-bounded blocks.
-#' Rows whose tail bound is not met are re-evaluated with doubled truncation up to
-#' \code{max_terms}; rows failing there are flagged via \code{ok = FALSE}.
-#' For a right-truncated distribution (\code{max_score} given), all rows are summed
-#' exactly up to \code{max_score}.
-#'
-#' @param eta Numeric vector, log(mu).
-#' @param nu Numeric vector (or scalar), dispersion.
-#' @param q,p,second See \code{cmp_block}.
-#' @param tol Relative tolerance of the tail bound.
-#' @param max_terms Maximum number of series terms.
-#' @param block_size Maximum number of matrix cells per block.
-#' @param max_score Optional integer ceiling (right-truncation), or NULL.
-#'
-#' @return A list of vectors (length of \code{eta}): logZ, EY, ElgF, ok and optionally
-#'   EY2, lower, upper, quant.
 #' @keywords internal
 #' @noRd
 cmp_engine <- function(eta, nu, q = NULL, p = NULL, second = FALSE,
@@ -928,11 +662,11 @@ cmp_engine <- function(eta, nu, q = NULL, p = NULL, second = FALSE,
   if (!is.null(p)) keys <- c(keys, list(p))
   g <- cmp_group(keys)
 
-  e <- eta[g$rep]
-  v <- nu[g$rep]
+  e  <- eta[g$rep]
+  v  <- nu[g$rep]
   qq <- if (!is.null(q)) q[g$rep] else NULL
   pp <- if (!is.null(p)) p[g$rep] else NULL
-  m <- length(e)
+  m  <- length(e)
 
   fields <- c("logZ", "EY", "ElgF")
   if (second) fields <- c(fields, "EY2")
@@ -949,8 +683,7 @@ cmp_engine <- function(eta, nu, q = NULL, p = NULL, second = FALSE,
   if (exact) {
     J_bin <- rep(max_terms, m)
   } else {
-    # Initial truncation: the terms peak at about mu with spread about sqrt(mu / nu)
-    mu_a <- exp(pmin(e, 700))
+    mu_a  <- exp(pmin(e, 700))
     J_est <- ceiling(mu_a + 10 * sqrt(mu_a / v) + 30)
     J_bin <- pmin(2^ceiling(log2(pmax(J_est, 64))), max_terms)
   }
@@ -978,8 +711,6 @@ cmp_engine <- function(eta, nu, q = NULL, p = NULL, second = FALSE,
 }
 
 #' Complete pmf and cdf of ONE CMP distribution (adaptive truncation)
-#'
-#' @return List with pmf and cdf (vectors over 0..J), ok and J.
 #' @keywords internal
 #' @noRd
 cmp_table <- function(eta, nu, tol = 1e-12, max_terms = 2000L, max_score = NULL) {
@@ -1000,10 +731,6 @@ cmp_table <- function(eta, nu, tol = 1e-12, max_terms = 2000L, max_score = NULL)
 }
 
 #' Quantile function for vectors of (p, mu, nu) with 0 < p < 1
-#'
-#' Pairs (mu, nu) that occur at least three times (e.g., many random deviates for one
-#' age) obtain their cumulative distribution once, and all quantiles are found by
-#' \code{findInterval}. Remaining rows are processed by the batched engine.
 #' @keywords internal
 #' @noRd
 cmp_quantile <- function(p, mu, nu, tol = 1e-12, max_terms = NULL, max_score = NULL) {
@@ -1051,10 +778,6 @@ cmp_quantile <- function(p, mu, nu, tol = 1e-12, max_terms = NULL, max_score = N
 }
 
 #' Continuity-corrected ("mid-p") quantile function
-#'
-#' Linear interpolation of the cdf on [x - 0.5, x + 0.5], i.e., the inverse of the mid-p
-#' percentile rank G(x) = P(Y < x) + 0.5 P(Y = x) at integers. This is the quantile
-#' consistent with the mid-p norm scores and with interpolated manifest quantiles.
 #' @keywords internal
 #' @noRd
 cmp_quantile_mid <- function(p, mu, nu, tol = 1e-12, max_terms = NULL, max_score = NULL) {
@@ -1065,9 +788,7 @@ cmp_quantile_mid <- function(p, mu, nu, tol = 1e-12, max_terms = NULL, max_score
   pmin(pmax(q, x - 0.5), x + 0.5)
 }
 
-#' Cumulative and point probabilities in one pass (for norm tables and prediction)
-#'
-#' @return List with pmf = P(Y = x), cdf_prev = P(Y <= x - 1), cdf = P(Y <= x), ok.
+#' Cumulative and point probabilities in one pass
 #' @keywords internal
 #' @noRd
 cmp_cum_pmf <- function(x, mu, nu, tol = 1e-12, max_terms = NULL, max_score = NULL) {
@@ -1080,7 +801,7 @@ cmp_cum_pmf <- function(x, mu, nu, tol = 1e-12, max_terms = NULL, max_score = NU
   list(pmf = pmf, cdf_prev = cdf_prev, cdf = pmin(cdf_prev + pmf, 1), ok = mom$ok)
 }
 
-#' Options stored in a fitted model (tolerance, truncation limit, ceiling)
+#' Options stored in a fitted CMP model
 #' @keywords internal
 #' @noRd
 cmp_opts <- function(model) {
@@ -1096,23 +817,10 @@ cmp_opts <- function(model) {
 #' @keywords internal
 #' @noRd
 cmp_age_groups <- function(age) {
-  if (length(age) / length(unique(age)) > 50 && min(table(age)) > 30) {
-    grp <- age
-  } else {
-    grp <- getGroups(age)
-  }
-  # Limit to max 30 groups for better visibility
-  if (length(unique(grp)) > 30) {
-    grp <- getGroups(age, n = 30)
-  }
-  grp
+  .cnorm_age_groups(age)
 }
 
 #' Initial values for the CMP regression
-#'
-#' mu: Poisson regression (weighted); nu: from the Pearson dispersion of that fit,
-#' using Var(Y) approx mu / nu. The design matrices are the (orthogonalized) matrices
-#' used by the optimizer, so the returned values refer to that parameterization.
 #' @keywords internal
 #' @noRd
 cmp_start_values <- function(X_mu, X_nu, y, weights) {
@@ -1146,20 +854,7 @@ cmp_start_values <- function(X_mu, X_nu, y, weights) {
   start
 }
 
-#' Negative log-likelihood and gradient of the CMP regression model (joint evaluation)
-#'
-#' Per observation, with eta = log(mu), nu = exp(eta_nu) and
-#' \eqn{\ell = \nu (y \eta - \log y!) - \log Z(\mu, \nu)}:
-#' \deqn{\partial \ell / \partial \eta = \nu (y - E Y)}
-#' \deqn{\partial \ell / \partial \log\nu = \nu [\eta (y - E Y) - (\log y! - E \log Y!)]}
-#' where expectations are taken under the current CMP distribution (right-truncated at
-#' \code{max_score}, if given; the formulas are unchanged because the truncated
-#' distribution is again an exponential family). Contributions of observations whose
-#' log(nu) predictor is clamped are zeroed (exact subgradient of the clamped objective).
-#'
-#' @return A list with \code{nll} and \code{grad}. If the series cannot be evaluated
-#'   (non-finite parameters or truncation limit reached), a large penalty (1e10) and a
-#'   zero gradient are returned, as in the shash module.
+#' Joint negative log-likelihood and analytic gradient for CMP regression
 #' @keywords internal
 #' @noRd
 cmp_evaluate <- function(params,
@@ -1177,16 +872,13 @@ cmp_evaluate <- function(params,
   eta <- drop(X_mu %*% params[seq_len(n_mu)])
   if (!is.null(X_nu)) {
     eta_nu <- drop(X_nu %*% params[n_mu + seq_len(ncol(X_nu))])
-    nu_free <- (eta_nu > CMP_LOG_NU_RANGE[1]) & (eta_nu < CMP_LOG_NU_RANGE[2])
-    nu <- exp(pmin.int(pmax.int(eta_nu, CMP_LOG_NU_RANGE[1]), CMP_LOG_NU_RANGE[2]))
+    nu_free <- (eta_nu > CMP_LOG_NU_RANGE[1L]) & (eta_nu < CMP_LOG_NU_RANGE[2L])
+    nu <- exp(pmin.int(pmax.int(eta_nu, CMP_LOG_NU_RANGE[1L]), CMP_LOG_NU_RANGE[2L]))
   } else {
     nu <- rep(fixed_nu, length(y))
   }
 
-  if (is.null(weights)) {
-    weights <- 1  # Will broadcast in multiplication
-  }
-
+  if (is.null(weights)) weights <- 1
   if (any(!is.finite(eta))) return(penalty)
 
   mom <- cmp_engine(eta, nu, tol = tol, max_terms = max_terms, max_score = max_score)
@@ -1210,16 +902,15 @@ cmp_evaluate <- function(params,
 
 #' Calculate the negative log-likelihood for a CMP regression model
 #'
-#' @param params A numeric vector containing all model parameters (mu coefficients, then nu coefficients)
-#' @param X_mu Design matrix for log(mu)
-#' @param X_nu Design matrix for log(nu) (or NULL for fixed nu)
-#' @param y Response vector (counts)
-#' @param weights Observation weights
-#' @param fixed_nu If X_nu is NULL, the dispersion is fixed to this value
-#' @param tol,max_terms Tolerance and truncation limit of the series
-#' @param max_score Optional ceiling (right-truncation), or NULL
-#'
-#' @return The negative log-likelihood of the model
+#' @param params Parameter vector (mu coefficients, then nu coefficients).
+#' @param X_mu Design matrix for log(mu).
+#' @param X_nu Design matrix for log(nu) (or NULL for fixed nu).
+#' @param y Response vector (counts).
+#' @param weights Observation weights.
+#' @param fixed_nu Fixed dispersion when \code{X_nu} is NULL.
+#' @param tol,max_terms Tolerance and truncation limit of the series.
+#' @param max_score Optional ceiling (right-truncation), or NULL.
+#' @return Negative log-likelihood scalar.
 #' @keywords internal
 log_likelihood_cmp <- function(params, X_mu, X_nu = NULL, y, weights = NULL,
                                fixed_nu = NULL, tol = 1e-12, max_terms = 2000L,
@@ -1228,9 +919,8 @@ log_likelihood_cmp <- function(params, X_mu, X_nu = NULL, y, weights = NULL,
 }
 
 #' Analytic gradient of the negative log-likelihood for a CMP regression model
-#'
 #' @inheritParams log_likelihood_cmp
-#' @return Numeric vector: gradient of the negative log-likelihood with respect to \code{params}.
+#' @return Numeric gradient vector.
 #' @keywords internal
 gradient_cmp <- function(params, X_mu, X_nu = NULL, y, weights = NULL,
                          fixed_nu = NULL, tol = 1e-12, max_terms = 2000L,
@@ -1238,7 +928,7 @@ gradient_cmp <- function(params, X_mu, X_nu = NULL, y, weights = NULL,
   cmp_evaluate(params, X_mu, X_nu, y, weights, fixed_nu, tol, max_terms, max_score)$grad
 }
 
-#' Build objective and gradient closures that share one series evaluation
+#' Build cached objective/gradient closures sharing one series evaluation
 #' @keywords internal
 #' @noRd
 cmp_make_objective <- function(X_mu, X_nu, y, weights, fixed_nu, tol, max_terms,
@@ -1256,96 +946,64 @@ cmp_make_objective <- function(X_mu, X_nu, y, weights, fixed_nu, tol, max_terms,
        gr = function(par) evaluate(par)$grad)
 }
 
-#' Is the object a fitted CMP model?
-#' @keywords internal
-#' @noRd
-isCMP <- function(model) {
-  inherits(model, "cnormCMP")
-}
-
 #' Predict parameters for a CMP regression model
 #'
-#' @param model An object of class "cnormCMP"
-#' @param ages A numeric vector of age points for prediction
-#'
-#' @return A data frame with predicted mu, nu and lambda = mu^nu (and optionally mean, variance, sd)
-#'
+#' @param model An object of class \code{"cnormCMP"}.
+#' @param ages Numeric vector of age points.
+#' @return Data frame with \code{age}, \code{mu}, \code{nu}, and \code{lambda = mu^nu}.
 #' @keywords internal
 predictCoefficients_cmp <- function(model, ages) {
-  if (!isCMP(model)) {
-    stop("Wrong object. Please provide object from class 'cnormCMP'.")
-  }
+  if (!isCMP(model)) stop("Wrong object. Please provide object from class 'cnormCMP'.")
 
-  # Standardize new ages (same formula as in cnorm.cmp)
   ages_std <- (ages - attr(model$result, "age_mean")) / attr(model$result, "age_sd")
-
   X_mu_new <- cmp_design(ages_std, model$mu_degree)
-  log_mu <- drop(X_mu_new %*% model$mu_est)
-  mu <- exp(log_mu)
+  mu <- exp(drop(X_mu_new %*% model$mu_est))
 
   if (!is.null(model$nu_degree)) {
     X_nu_new <- cmp_design(ages_std, model$nu_degree)
-    log_nu <- pmin(pmax(drop(X_nu_new %*% model$nu_est), CMP_LOG_NU_RANGE[1]),
-                   CMP_LOG_NU_RANGE[2])
+    log_nu <- pmin(pmax(drop(X_nu_new %*% model$nu_est), CMP_LOG_NU_RANGE[1L]),
+                   CMP_LOG_NU_RANGE[2L])
     nu <- exp(log_nu)
   } else {
     nu <- rep(model$nu, length(ages))
   }
 
-  predicted <- data.frame(
-    age = ages,
-    mu = mu,
-    nu = nu,
-    lambda = mu^nu
-  )
-
-  return(predicted)
+  data.frame(age = ages, mu = mu, nu = nu, lambda = mu^nu)
 }
+
+
+# -----------------------------------------------------------------------------
+# S3 methods & downstream functions
+# -----------------------------------------------------------------------------
 
 #' Residuals of a CMP continuous norming model
 #'
 #' Computes residuals on the z-scale for a diagnostic check of the fitted model.
-#' With \code{type = "quantile"}, randomized quantile residuals (Dunn & Smyth, 1996) are
-#' returned: if the model is correct, they are exactly standard normal, also for discrete
-#' data. With \code{type = "z"}, the deterministic mid-p z-scores
-#' \eqn{\Phi^{-1}(P(Y < y) + 0.5 P(Y = y))} are returned (the z-scores underlying the
-#' norm scores); they are approximately standard normal for larger counts, but their
-#' variance is slightly below 1 for small counts.
+#' When \code{age} and \code{score} are omitted, stored training data
+#' (\code{object$data}) are used automatically.
 #'
-#' @param object A fitted model of class "cnormCMP".
-#' @param age Numeric vector of ages.
-#' @param score Numeric vector of raw scores (counts), same length as \code{age}.
+#' @param object A fitted model of class \code{"cnormCMP"}.
+#' @param age Optional numeric vector of ages (defaults to \code{object$data$age}).
+#' @param score Optional numeric vector of raw scores (defaults to \code{object$data$score}).
 #' @param type \code{"quantile"} (randomized, default) or \code{"z"} (mid-p).
-#' @param seed Optional seed; if given, \code{set.seed(seed)} is called before the
-#'   randomization (note that this changes the state of the random number generator).
+#' @param seed Optional RNG seed for randomized quantile residuals.
 #' @param ... Not used.
-#'
 #' @return A numeric vector of residuals.
-#'
-#' @references
-#' Dunn, P. K., & Smyth, G. K. (1996). Randomized quantile residuals. \emph{Journal of
-#' Computational and Graphical Statistics}, 5(3), 236-244.
-#'
-#' @examples
-#' \dontrun{
-#' model <- cnorm.cmp(speed$age, speed$fluency)
-#' r <- residuals(model, speed$age, speed$fluency, seed = 1)
-#' c(mean(r), sd(r))
-#' qqnorm(r)
-#' }
+#' @references Dunn, P. K., & Smyth, G. K. (1996). Randomized quantile residuals.
+#'   \emph{Journal of Computational and Graphical Statistics}, 5(3), 236-244.
 #' @export
-residuals.cnormCMP <- function(object, age, score, type = c("quantile", "z"),
+residuals.cnormCMP <- function(object, age = NULL, score = NULL,
+                               type = c("quantile", "z"),
                                seed = NULL, ...) {
-  if (!isCMP(object)) {
-    stop("Wrong object. Please provide object from class 'cnormCMP'.")
-  }
+  if (!isCMP(object)) stop("Wrong object. Please provide object from class 'cnormCMP'.")
   type <- match.arg(type)
-  if (!is.numeric(age) || !is.numeric(score)) {
-    stop("'age' and 'score' must be numeric vectors.")
+  if (is.null(age) && is.null(score) && !is.null(object$data)) {
+    age   <- object$data$age
+    score <- object$data$score
   }
-  if (length(age) != length(score)) {
-    stop("The lengths of 'age' and 'score' must be the same.")
-  }
+  if (is.null(age) || is.null(score)) stop("Both 'age' and 'score' must be provided.")
+  if (!is.numeric(age) || !is.numeric(score)) stop("'age' and 'score' must be numeric vectors.")
+  if (length(age) != length(score)) stop("The lengths of 'age' and 'score' must be the same.")
   score <- round(score)
 
   pr <- predictCoefficients_cmp(object, age)
@@ -1365,216 +1023,58 @@ residuals.cnormCMP <- function(object, age, score, type = c("quantile", "z"),
 
 #' Log-likelihood of a CMP model (enables \code{AIC()} and \code{BIC()})
 #'
-#' @param object A fitted model of class "cnormCMP".
+#' @param object A fitted model of class \code{"cnormCMP"}.
 #' @param ... Not used.
-#' @return An object of class "logLik".
+#' @return An object of class \code{"logLik"}.
 #' @export
 logLik.cnormCMP <- function(object, ...) {
   structure(-object$result$value,
             df = length(object$result$par),
-            nobs = attr(object$result, "N"),
+            nobs = as.integer(attr(object$result, "N")),
             class = "logLik")
 }
 
 #' Number of observations used to fit a CMP model
 #'
-#' @param object A fitted model of class "cnormCMP".
+#' @param object A fitted model of class \code{"cnormCMP"}.
 #' @param ... Not used.
 #' @return Integer.
 #' @export
 nobs.cnormCMP <- function(object, ...) {
-  attr(object$result, "N")
+  as.integer(attr(object$result, "N"))
 }
 
 #' Plot CMP Model with Data and Percentile Lines
 #'
-#' The model-implied percentile curves are continuity-corrected quantiles, i.e., the
-#' inverse of the mid-p percentile rank used for the norm scores, so that they are
-#' directly comparable to the (interpolated) manifest percentiles.
-#'
-#' @param x A fitted model object of class "cnormCMP"
-#' @param ... Additional arguments including age, score, weights, percentiles, points
-#'
-#' @return A ggplot object
-#'
+#' @param x A fitted model object of class \code{"cnormCMP"}.
+#' @param ... Additional arguments including \code{age}, \code{score},
+#'   \code{weights}, \code{percentiles}, \code{points}. If \code{age} and
+#'   \code{score} are omitted, stored training data are used.
+#' @return A \code{ggplot} object.
 #' @export
 plot.cnormCMP <- function(x, ...) {
-  model <- x
-  args <- list(...)
-
-  if ("age" %in% names(args)) {
-    age <- args$age
-  } else {
-    if (length(args) > 0)
-      age <- args[[1]]
-    else
-      age <- NULL
-  }
-  if ("score" %in% names(args)) {
-    score <- args$score
-  } else {
-    if (length(args) > 1)
-      score <- args[[2]]
-    else
-      score <- NULL
-  }
-  if ("weights" %in% names(args)) {
-    weights <- args$weights
-  } else {
-    weights <- NULL
-  }
-  if ("percentiles" %in% names(args)) {
-    percentiles <- args$percentiles
-  } else {
-    percentiles <- c(0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)
-  }
-  if ("points" %in% names(args)) {
-    points <- args$points
-  } else {
-    points <- TRUE
-  }
-
-  if (is.null(age) || is.null(score))
-    stop("Please provide 'age' and 'score' vectors.")
-
-  if (!isCMP(model)) {
-    stop("Wrong object. Please provide object from class 'cnormCMP'.")
-  }
-
-  if (length(age) != length(score)) {
-    stop("Length of 'age' and 'score' must be the same.")
-  }
-
-  if (!is.null(weights) && length(weights) != length(age)) {
-    stop("Length of 'weights' must match length of 'age' and 'score'.")
-  }
-
-  # Generate prediction points
-  n_points <- 100
-  data <- data.frame(age = age, score = score)
-  if (!is.null(weights)) {
-    data$w <- weights
-  } else {
-    data$w <- rep(1, nrow(data))
-  }
-  data <- data[is.finite(data$age) & is.finite(data$score) & is.finite(data$w), , drop = FALSE]
-  age <- data$age
-
-  age_range <- range(age)
-  pred_ages <- seq(age_range[1], age_range[2], length.out = n_points)
-
-  # Get predictions
-  preds <- predictCoefficients_cmp(model, pred_ages)
-  o <- cmp_opts(model)
-
-  # Percentile lines: continuity-corrected CMP quantiles (consistent with mid-p norm scores)
-  percentile_lines <- lapply(percentiles, function(p) {
-    cmp_quantile_mid(rep(p, n_points), mu = preds$mu, nu = preds$nu,
-                     tol = o$tol, max_terms = o$max_terms, max_score = o$max_score)
-  })
-
-  percentile_data <- do.call(cbind, percentile_lines)
-  colnames(percentile_data) <- paste0("P", percentiles * 100)
-
-  plot_data <- data.frame(
-    age = pred_ages,
-    mu = preds$mu,
-    nu = preds$nu,
-    percentile_data
+  if (!isCMP(x)) stop("Wrong object. Please provide object from class 'cnormCMP'.")
+  o <- cmp_opts(x)
+  .cnorm_plot_parametric(
+    model = x,
+    args  = list(...),
+    title = "Percentile Plot (Conway-Maxwell-Poisson Model)",
+    quantile_fn = function(pred_ages, q_probs) {
+      preds <- predictCoefficients_cmp(x, pred_ages)
+      n_pts <- length(pred_ages)
+      do.call(cbind, lapply(q_probs, function(p) {
+        cmp_quantile_mid(rep(p, n_pts), mu = preds$mu, nu = preds$nu,
+                         tol = o$tol, max_terms = o$max_terms, max_score = o$max_score)
+      }))
+    },
+    discrete = FALSE
   )
-
-  # Create the plot
-  p <- ggplot()
-
-  if (points)
-    p <- p + geom_point(
-      data = data,
-      aes(x = age, y = score),
-      alpha = 0.2,
-      size = 0.6
-    )
-
-  # Calculate manifest percentiles
-  data$group <- cmp_age_groups(age)
-
-  # Get actual percentiles
-  NAMES <- paste("PR", percentiles * 100, sep = "")
-  percentile.actual <- as.data.frame(do.call("rbind", lapply(split(data, data$group), function(df) {
-    c(age = mean(df$age),
-      weighted.quantile(df$score, probs = percentiles, weights = df$w))
-  })))
-  colnames(percentile.actual) <- c("age", NAMES)
-  manifest_data <- percentile.actual
-
-  # Add percentile lines and points
-  for (i in seq_along(percentiles)) {
-    p <- p +
-      geom_line(
-        data = plot_data,
-        aes(
-          x = .data$age,
-          y = .data[[paste0("P", percentiles[i] * 100)]],
-          color = !!NAMES[i]
-        ),
-        linewidth = 0.6
-      ) +
-      geom_point(
-        data = manifest_data,
-        aes(
-          x = .data$age,
-          y = .data[[NAMES[i]]],
-          color = !!NAMES[i]
-        ),
-        size = 2,
-        shape = 18
-      )
-  }
-
-  # Customize the plot
-  p <- p +
-    theme_minimal() +
-    labs(
-      title = "Percentile Plot (Conway-Maxwell-Poisson Model)",
-      x = "Age",
-      y = "Score",
-      color = "Percentile"
-    ) +
-    scale_color_manual(
-      values = setNames(rainbow(length(percentiles)), NAMES),
-      breaks = NAMES,
-      labels = paste0(percentiles * 100, "%")
-    ) +
-    guides(color = guide_legend(override.aes = list(
-      linetype = rep("solid", length(NAMES)),
-      shape = rep(18, length(NAMES))
-    )))
-
-  p <- p +
-    theme(
-      plot.title = element_text(
-        hjust = 0.5,
-        size = 16,
-        face = "bold"
-      ),
-      plot.subtitle = element_text(hjust = 0.5, size = 12),
-      axis.title = element_text(size = 12, face = "bold"),
-      axis.title.x = element_text(margin = margin(t = 10)),
-      axis.title.y = element_text(margin = margin(r = 10)),
-      axis.text = element_text(size = 10),
-      legend.position = "right",
-      legend.title = element_text(size = 12, face = "bold"),
-      legend.text = element_text(size = 10),
-      panel.grid.major = element_line(color = "gray90"),
-      panel.grid.minor = element_line(color = "gray95")
-    )
-
-  return(p)
 }
 
 #' Print method for CMP objects
 #'
-#' @param x A cnormCMP object
-#' @param ... Additional arguments
+#' @param x A \code{cnormCMP} object.
+#' @param ... Additional arguments (unused).
 #' @export
 print.cnormCMP <- function(x, ...) {
   cat("Conway-Maxwell-Poisson Regression Model for Continuous Norming\n")
@@ -1584,33 +1084,24 @@ print.cnormCMP <- function(x, ...) {
   cat("- Location (mu, log link) polynomial degree:", x$mu_degree, "\n")
   if (!is.null(x$nu_degree)) {
     cat("- Dispersion (nu, log link): Polynomial degree",
-        x$nu_degree,
-        ifelse(x$nu_degree == 0, "(constant)", ""),
-        "\n")
+        x$nu_degree, ifelse(x$nu_degree == 0, "(constant)", ""), "\n")
   } else {
     cat("- Dispersion (nu): Fixed at", x$nu, "\n")
   }
   if (!is.null(x$max_score)) {
     cat("- Right-truncated at max_score =", x$max_score, "\n")
   }
+  if (isTRUE(attr(x$result, "descend"))) {
+    cat("- Direction: Descending (lower counts = higher norm scores)\n")
+  }
   cat("\n")
 
   cat("Sample size:", attr(x$result, "N"), "\n")
-  cat("Age range:",
-      attr(x$result, "ageMin"),
-      "to",
-      attr(x$result, "ageMax"),
-      "\n")
-  cat("Score range:",
-      attr(x$result, "min"),
-      "to",
-      attr(x$result, "max"),
-      "\n\n")
+  cat("Age range:", attr(x$result, "ageMin"), "to", attr(x$result, "ageMax"), "\n")
+  cat("Score range:", attr(x$result, "min"), "to", attr(x$result, "max"), "\n\n")
 
   cat("Optimization:\n")
-  cat("- Convergence:",
-      ifelse(x$result$convergence == 0, "Successful", "Failed"),
-      "\n")
+  cat("- Convergence:", ifelse(x$result$convergence == 0, "Successful", "Failed"), "\n")
   cat("- Log-likelihood:", -x$result$value, "\n")
   cat("- AIC:", 2 * length(x$result$par) + 2 * x$result$value, "\n")
   if (isTRUE(x$at_bound)) {
@@ -1620,20 +1111,14 @@ print.cnormCMP <- function(x, ...) {
 }
 
 #' Build the worker that fits one chain of candidate models (internal)
-#'
-#' Defined at top level (not inside \code{autoselect.cmp}) so that, when it is shipped to
-#' parallel workers, only the data arguments are serialized with it. A chain is a fixed
-#' degree of nu with ascending degrees of mu; with \code{warm_start = TRUE} each fit
-#' starts from the solution of the previous (lower) degree.
-#'
-#' Warnings of each fit are captured (not discarded) and every record carries the flag
-#' \code{at_bound} (predictor of log(nu) at its admissible range).
 #' @keywords internal
 #' @noRd
 cmp_select_fitter <- function(age, score, weights, nu, control, scale,
-                              max_terms, tol, max_score, warm_start) {
+                              max_terms, tol, max_score, warm_start,
+                              descend = FALSE) {
   force(age); force(score); force(weights); force(nu); force(control)
-  force(scale); force(max_terms); force(tol); force(max_score); force(warm_start)
+  force(scale); force(max_terms); force(tol); force(max_score)
+  force(warm_start); force(descend)
 
   fit_once <- function(mu_deg, nu_deg, start) {
     out <- list(mu = mu_deg, nu = nu_deg, model = NULL,
@@ -1649,7 +1134,7 @@ cmp_select_fitter <- function(age, score, weights, nu, control, scale,
                     nu_degree = if (nu_deg < 0) NULL else nu_deg,
                     nu = nu, control = control, scale = scale,
                     max_terms = max_terms, tol = tol, plot = FALSE,
-                    max_score = max_score, start = start)
+                    max_score = max_score, start = start, descend = descend)
         ),
         warning = function(w) {
           warns <<- c(warns, conditionMessage(w))
@@ -1672,12 +1157,10 @@ cmp_select_fitter <- function(age, score, weights, nu, control, scale,
     out$converged <- isTRUE(d$converged)
     out$at_bound <- isTRUE(res$model$at_bound)
     out$status <- if (!is.finite(d$BIC)) "error"
-    else if (!isTRUE(d$converged)) "not_converged"
-    else "ok"
+    else if (!isTRUE(d$converged)) "not_converged" else "ok"
     out
   }
 
-  # 0 = clean (converged, nu inside its range), 1 = usable with caveats, 2 = failed
   quality <- function(r) {
     if (r$status == "error") 2L
     else if (r$status == "ok" && !isTRUE(r$at_bound)) 0L
@@ -1694,12 +1177,8 @@ cmp_select_fitter <- function(age, score, weights, nu, control, scale,
     for (i in seq_along(task$mu_degs)) {
       mu_deg <- task$mu_degs[i]
       nu_deg <- task$nu_deg
-      start <- NULL
-      if (warm_start && !is.null(prev)) {
-        start <- list(mu = prev$mu_est, nu = prev$nu_est)
-      }
+      start <- if (warm_start && !is.null(prev)) list(mu = prev$mu_est, nu = prev$nu_est) else NULL
       r <- fit_once(mu_deg, nu_deg, start)
-      # A warm start that did not end cleanly is compared with a cold start
       if (!is.null(start) && quality(r) > 0L) {
         r0 <- fit_once(mu_deg, nu_deg, NULL)
         if (better(r0, r)) r <- r0
@@ -1713,66 +1192,26 @@ cmp_select_fitter <- function(age, score, weights, nu, control, scale,
 
 #' Automatic model selection for CMP continuous norming via BIC
 #'
-#' Selects the polynomial degrees for the two components of a
-#' \code{\link{cnorm.cmp}} model (\eqn{\mu}, \eqn{\nu}) by minimizing BIC over a full grid.
-#'
-#' The degree for \eqn{\nu} has three kinds of values: \code{-1} fixes the dispersion at the
-#' value given in \code{nu} (\code{nu_degree = NULL} in \code{cnorm.cmp}; \code{nu = 1} is the
-#' Poisson model), \code{0} estimates a constant dispersion, and values >= 1 let the
-#' dispersion vary with age.
-#'
-#' \strong{Selection rule.} Candidates that converged and whose log(nu) predictor stays
-#' inside its admissible range at all observed ages ("clean" candidates) are preferred:
-#' the clean candidate with the lowest BIC is selected. Only if no clean candidate exists,
-#' the best of the remaining candidates (non-converged or at the nu boundary) is selected
-#' and a warning is issued. Warnings of the individual fits are collected in
-#' \code{$selection$evaluated} instead of being discarded.
-#'
-#' \strong{Warm starts.} With \code{warm_start = TRUE} (default), each fit starts from the
-#' solution of the next lower degree of mu (same degree of nu), which is faster and more
-#' reliable. Parallelization is then done across the degrees of nu (one chain per degree).
-#' With \code{warm_start = FALSE}, all candidates are fitted independently and in parallel.
-#'
-#' Parallel execution is attempted by default. If the workers cannot access
-#' the \pkg{cNORM} namespace, the function transparently falls back to sequential execution.
+#' Selects polynomial degrees for \eqn{\mu} and \eqn{\nu} in
+#' \code{\link{cnorm.cmp}} by minimizing BIC over a candidate grid.
 #'
 #' @param age,score Numeric vectors of predictor and response values (counts).
 #' @param weights Optional numeric vector of observation weights.
-#' @param max_mu,max_nu Maximum polynomial degrees for log(mu) and log(nu). Defaults: \code{4, 2}.
+#' @param max_mu,max_nu Maximum polynomial degrees (defaults: 4, 2).
 #' @param min_mu Minimum polynomial degree for log(mu) (default 1).
-#' @param min_nu Minimum degree for log(nu). \code{-1}: fixed nu is included in the search;
-#'   \code{0} (default): constant estimated nu is the simplest candidate.
-#' @param nu Value of the dispersion used whenever a candidate has a fixed nu (degree -1). Default 1.
-#' @param control Optional control list passed to \code{\link[stats]{optim}}.
+#' @param min_nu Minimum degree for log(nu) (\code{-1} = fixed nu, \code{0} = constant nu, default 0).
+#' @param nu Fixed dispersion value used when degree is \code{-1} (default 1).
+#' @param control Optional control list for \code{\link[stats]{optim}}.
 #' @param scale Norm scale (default \code{"T"}).
 #' @param max_terms,tol Passed to \code{\link{cnorm.cmp}}.
-#' @param parallel Logical; attempt parallel execution. Default \code{TRUE}.
-#' @param n_cores Number of cores. Defaults to the number of logical cores minus one.
-#' @param plot Logical; plot the selected model. Default \code{TRUE}.
-#' @param verbose Logical; print progress. Default \code{TRUE}.
-#' @param max_score Optional ceiling for a right-truncated model, see \code{\link{cnorm.cmp}}.
-#' @param warm_start Logical; start each fit from the solution of the next lower degree
-#'   of mu. Default \code{TRUE}.
-#'
-#' @return The selected fitted \code{cnormCMP} model with an additional
-#'   element \code{$selection} containing:
-#'   \itemize{
-#'     \item \code{evaluated}: data frame of every combination tried, sorted by BIC, with
-#'       the columns \code{status}, \code{at_bound}, \code{n_warnings} and \code{message}.
-#'     \item \code{warnings}: named list with the warnings of each candidate.
-#'     \item \code{selected}: list with the chosen degrees and BIC.
-#'   }
-#'
-#' @examples
-#' \dontrun{
-#' m <- autoselect.cmp(speeded$age, speeded$raw)
-#' m$selection$evaluated
-#' summary(m, age = speeded$age, score = speeded$raw)
-#'
-#' # Include the Poisson model (nu fixed at 1) as a candidate
-#' m <- autoselect.cmp(speeded$age, speeded$raw, min_nu = -1)
-#' }
-#'
+#' @param parallel Logical; attempt parallel execution (default \code{TRUE}).
+#' @param n_cores Optional core count (defaults to logical cores minus one).
+#' @param plot Logical; plot selected model (default \code{TRUE}).
+#' @param verbose Logical; print progress (default \code{TRUE}).
+#' @param max_score Optional ceiling for right-truncation.
+#' @param warm_start Logical; warm-start along mu chains (default \code{TRUE}).
+#' @param descend Logical; descending raw-score scale (default \code{FALSE}).
+#' @return Selected \code{cnormCMP} model with \code{$selection} metadata.
 #' @seealso \code{\link{cnorm.cmp}}, \code{\link{autoselect.shash}}
 #' @export
 autoselect.cmp <- function(age,
@@ -1792,9 +1231,8 @@ autoselect.cmp <- function(age,
                            plot      = TRUE,
                            verbose   = TRUE,
                            max_score = NULL,
-                           warm_start = TRUE) {
-
-  # ---- Input validation -------------------------------------------------
+                           warm_start = TRUE,
+                           descend   = FALSE) {
   if (!is.numeric(age) || !is.numeric(score))
     stop("'age' and 'score' must be numeric vectors.")
   if (length(age) != length(score))
@@ -1806,8 +1244,7 @@ autoselect.cmp <- function(age,
     stop("The degree limits must be finite integers.")
   if (max_mu < min_mu) stop("'max_mu' must be >= 'min_mu'.")
   if (max_nu < min_nu) stop("'max_nu' must be >= 'min_nu'.")
-  if (min_mu < 1)
-    stop("Minimum degree for mu must be >= 1.")
+  if (min_mu < 1) stop("Minimum degree for mu must be >= 1.")
   if (min_nu < -1)
     stop("'min_nu' must be >= -1 (-1 means fixed nu, 0 means constant estimated nu).")
   if (!is.numeric(nu) || length(nu) != 1L || !is.finite(nu) || nu <= 0) stop("'nu' must be > 0.")
@@ -1817,15 +1254,10 @@ autoselect.cmp <- function(age,
     if (verbose) { cat(..., sep = ""); utils::flush.console() }
   }
 
-  # ---- Build the grid and the tasks --------------------------------------
-  grid <- expand.grid(mu = min_mu:max_mu,
-                      nu = min_nu:max_nu,
-                      KEEP.OUT.ATTRS = FALSE)
+  grid <- expand.grid(mu = min_mu:max_mu, nu = min_nu:max_nu, KEEP.OUT.ATTRS = FALSE)
   n_cand <- nrow(grid)
-  say(sprintf(
-    "Search grid: %d candidate models (mu %d:%d, nu %d:%d).\n",
-    n_cand, min_mu, max_mu, min_nu, max_nu
-  ))
+  say(sprintf("Search grid: %d candidate models (mu %d:%d, nu %d:%d).\n",
+              n_cand, min_mu, max_mu, min_nu, max_nu))
 
   tasks <- if (isTRUE(warm_start)) {
     lapply(min_nu:max_nu, function(d) list(nu_deg = d, mu_degs = min_mu:max_mu))
@@ -1833,26 +1265,26 @@ autoselect.cmp <- function(age,
     lapply(seq_len(n_cand), function(i) list(nu_deg = grid$nu[i], mu_degs = grid$mu[i]))
   }
 
-  # ---- Parallel setup with dev-mode fallback ---------------------------
   use_parallel <- FALSE
   cl <- NULL
-  if (isTRUE(parallel)) {
-    avail <- tryCatch(parallel::detectCores(logical = TRUE),
-                      error = function(e) 1L)
+  is_dev_loaded <- "devtools_shims" %in% search() ||
+    exists(".__DEVTOOLS__", envir = asNamespace("cNORM"))
+
+  if (isTRUE(parallel) && !is_dev_loaded) {
+    avail <- tryCatch(parallel::detectCores(logical = TRUE), error = function(e) 1L)
     if (is.na(avail)) avail <- 1L
     if (is.null(n_cores)) n_cores <- max(1L, avail - 1L)
     n_cores <- max(1L, min(n_cores, length(tasks), avail))
 
     if (n_cores > 1L && length(tasks) > 1L) {
-      cl <- tryCatch(parallel::makeCluster(n_cores),
-                     error = function(e) NULL)
+      cl <- tryCatch(parallel::makeCluster(n_cores), error = function(e) NULL)
       if (!is.null(cl)) {
         worker_ok <- tryCatch({
           res <- parallel::clusterCall(cl, function() {
             requireNamespace("cNORM", quietly = TRUE) &&
               exists("cnorm.cmp",       envir = asNamespace("cNORM")) &&
               exists("diagnostics.cmp", envir = asNamespace("cNORM")) &&
-              all(c("start", "max_score") %in%
+              all(c("start", "max_score", "descend") %in%
                     names(formals(get("cnorm.cmp", envir = asNamespace("cNORM")))))
           })
           all(vapply(res, isTRUE, logical(1)))
@@ -1864,16 +1296,19 @@ autoselect.cmp <- function(age,
           say(sprintf("Parallel mode: using %d cores (%d tasks).\n", n_cores, length(tasks)))
         } else {
           try(parallel::stopCluster(cl), silent = TRUE); cl <- NULL
-          say("Note: the installed cNORM version is not available to the workers ",
-              "(typical during devtools::load_all). ",
+          say("Note: the installed cNORM version is not available to the workers. ",
               "Falling back to sequential execution.\n")
         }
       }
     }
+  } else if (isTRUE(parallel) && is_dev_loaded && length(tasks) > 1L) {
+    say("Note: cNORM is loaded via devtools::load_all(); ",
+        "running sequentially to use in-memory code.\n")
   }
 
   fitter <- cmp_select_fitter(age, score, weights, nu, control, scale,
-                              max_terms, tol, max_score, isTRUE(warm_start))
+                              max_terms, tol, max_score, isTRUE(warm_start),
+                              descend = descend)
 
   fmt_nu <- function(d) if (d < 0) "fixed" else as.character(d)
 
@@ -1887,16 +1322,13 @@ autoselect.cmp <- function(age,
                                                   if (length(r$warnings) == 1L) "" else "s") else "")
     }
     say(sprintf("  mu=%d, nu=%s : BIC = %s%s\n",
-                r$mu, fmt_nu(r$nu),
-                formatC(r$BIC, digits = 3, format = "f"), tag))
+                r$mu, fmt_nu(r$nu), formatC(r$BIC, digits = 3, format = "f"), tag))
   }
 
-  # ---- Run the search --------------------------------------------------
-  say(sprintf("Evaluating %d model%s ...\n", n_cand, if (n_cand == 1) "" else "s"))
+  say(sprintf("Evaluating %d model%s ...\n", n_cand, if (n_cand == 1L) "" else "s"))
 
   all_res <- list()
   if (use_parallel) {
-    # load-balanced: tasks are handed to workers as they become free
     chains <- parallel::parLapplyLB(cl, tasks, fitter)
     for (ch in chains) {
       for (r in ch) {
@@ -1913,14 +1345,13 @@ autoselect.cmp <- function(age,
     }
   }
 
-  # ---- Select -----------------------------------------------------------
   bics     <- vapply(all_res, function(r) r$BIC, numeric(1))
   status   <- vapply(all_res, function(r) r$status, character(1))
   at_bound <- vapply(all_res, function(r) isTRUE(r$at_bound), logical(1))
 
-  if (all(!is.finite(bics)))
-    stop("Selection failed: no model produced a finite BIC. ",
-         "Inspect the error messages above for per-fit information.")
+  if (all(!is.finite(bics))) {
+    stop("Selection failed: no model produced a finite BIC.")
+  }
 
   clean <- which(status == "ok" & !at_bound & is.finite(bics))
   if (length(clean) > 0L) {
@@ -1933,80 +1364,59 @@ autoselect.cmp <- function(age,
   }
   current <- all_res[[pool[which.min(bics[pool])]]]
 
-  # ---- Compile results --------------------------------------------------
-  evaluated <- do.call(rbind, lapply(
-    all_res,
-    function(r) data.frame(mu = r$mu, nu = r$nu,
-                           BIC = r$BIC, AIC = r$AIC,
-                           logLik = r$logLik,
-                           converged = r$converged,
-                           at_bound = r$at_bound,
-                           status = r$status,
-                           n_warnings = length(r$warnings),
-                           message = r$message,
-                           stringsAsFactors = FALSE)))
+  evaluated <- do.call(rbind, lapply(all_res, function(r) {
+    data.frame(mu = r$mu, nu = r$nu, BIC = r$BIC, AIC = r$AIC,
+               logLik = r$logLik, converged = r$converged,
+               at_bound = r$at_bound, status = r$status,
+               n_warnings = length(r$warnings), message = r$message,
+               stringsAsFactors = FALSE)
+  }))
   cand_warnings <- lapply(all_res, function(r) r$warnings)
-  names(cand_warnings) <- vapply(all_res, function(r)
-    sprintf("mu=%d,nu=%s", r$mu, fmt_nu(r$nu)), character(1))
+  names(cand_warnings) <- vapply(all_res, function(r) sprintf("mu=%d,nu=%s", r$mu, fmt_nu(r$nu)), character(1))
 
-  ord <- order(evaluated$BIC)
-  evaluated <- evaluated[ord, , drop = FALSE]
+  evaluated <- evaluated[order(evaluated$BIC), , drop = FALSE]
   rownames(evaluated) <- NULL
 
   say(sprintf("\nSelected model: mu=%d, nu=%s (BIC = %.3f)\n",
               current$mu, fmt_nu(current$nu), current$BIC))
 
   final_model <- current$model
-  if (is.null(final_model))
+  if (is.null(final_model)) {
     stop("Selection failed: the best candidate did not produce a usable model.")
+  }
 
   final_model$selection <- list(
     evaluated = evaluated,
     warnings  = cand_warnings,
-    selected  = list(mu_degree = current$mu,
-                     nu_degree = if (current$nu < 0) NULL else current$nu,
-                     nu        = nu,
-                     BIC       = current$BIC)
+    selected  = list(
+      mu_degree = current$mu,
+      nu_degree = if (current$nu < 0) NULL else current$nu,
+      nu        = nu,
+      BIC       = current$BIC
+    )
   )
 
   if (plot) print(plot(final_model, age = age, score = score, weights = weights))
-  return(final_model)
+  final_model
 }
 
 #' Calculate Norm Tables for the Conway-Maxwell-Poisson Distribution
 #'
-#' Generates norm tables for specific ages based on a fitted CMP continuous norming model.
-#' Computes point probabilities, cumulative probabilities, mid-p percentile ranks, z-scores,
-#' norm scores, and optional true-score confidence intervals (Kelley's formula) for count raw scores.
+#' Generates norm tables for specific ages based on a fitted \code{cnormCMP} model.
 #'
-#' @param model Fitted CMP model object of class "cnormCMP". Can also be passed as the second
-#'   argument if \code{ages} is given first (matching the \code{\link{normTable}} generic).
-#' @param ages Numeric vector of age points for norm table generation.
-#' @param start Minimum raw score value for the norm table. Default is \code{0} (the natural
-#'   floor for count data).
-#' @param end Maximum raw score value for the norm table. Default is \code{max_score} for a
-#'   right-truncated model, or the maximum observed score if untruncated.
-#' @param step Step size between consecutive raw scores (integer >= 1, default: 1).
-#' @param CI Confidence coefficient (0-1, default: 0.90) for confidence intervals.
-#' @param reliability Reliability coefficient (0-1) for Kelley's true score confidence intervals.
-#' @param mid_p Logical; if TRUE (default), uses mid-p adjusted percentiles for discrete scores:
-#'   \eqn{P(Y < x) + 0.5 P(Y = x)}.
+#' @param model Fitted CMP model object of class \code{"cnormCMP"} (also accepts
+#'   reversed order \code{(ages, model)}).
+#' @param ages Numeric vector of age points.
+#' @param start Minimum raw score count (default 0).
+#' @param end Maximum raw score count (defaults to \code{max_score} or observed max).
+#' @param step Integer step size >= 1 (default 1).
+#' @param CI Confidence coefficient (0-1, default 0.90).
+#' @param reliability Optional reliability coefficient (0-1) for Kelley CIs.
+#' @param mid_p Logical; use mid-p adjusted percentiles (default TRUE).
 #' @param minRaw,maxRaw Optional aliases for \code{start} and \code{end}.
-#' @param range Range of the norm scores in standard deviations (default 3), identical to
-#'   \code{\link{predict.cnormCMP}}: z-scores and norm scores are limited to +/- \code{range}.
-#'   Use \code{Inf} to switch off truncation. The column \code{Percentile} is never limited.
+#' @param range Range of norm scores in standard deviations (default 3; \code{Inf} disables).
 #' @param ... Additional arguments.
-#'
-#' @return A list of data frames (one per age) containing:
-#'   \item{x}{Raw score count}
-#'   \item{Px}{Point probability \eqn{P(Y = x)}}
-#'   \item{Pcum}{Cumulative probability \eqn{P(Y \le x)}}
-#'   \item{Percentile}{Mid-p percentile rank (0 to 100)}
-#'   \item{z}{Standardized z-score (bounded by \code{+/- range})}
-#'   \item{norm}{Norm score on the model's scale (e.g. T-score)}
-#'   \item{lowerCI, upperCI}{True-score confidence interval limits (if reliability is given)}
-#'   \item{lowerCI_PR, upperCI_PR}{Percentile rank confidence limits (if reliability is given)}
-#'
+#' @return Named list of data frames (one per age).
 #' @export
 #' @family normTable
 normTable.cmp <- function(model,
@@ -2021,225 +1431,112 @@ normTable.cmp <- function(model,
                           maxRaw = NULL,
                           range = 3,
                           ...) {
-
-  # Support flexible argument ordering: normTable(ages, model) vs normTable(model, ages)
   if (is.numeric(model) && inherits(ages, "cnormCMP")) {
-    tmp <- model
-    model <- ages
-    ages <- tmp
+    tmp <- model; model <- ages; ages <- tmp
   }
-
-  if (!isCMP(model)) {
-    stop("Wrong object. Please provide an object of class 'cnormCMP'.")
-  }
-
+  if (!isCMP(model)) stop("Wrong object. Please provide an object of class 'cnormCMP'.")
   if (!is.numeric(ages) || length(ages) == 0L || any(!is.finite(ages))) {
     stop("'ages' must be a non-empty vector of finite numbers.")
   }
-
   if (is.null(range)) range <- Inf
   if (!is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
     stop("'range' must be a single positive number (or Inf).")
   }
 
   o <- cmp_opts(model)
-
-  # Support minRaw and maxRaw as aliases
   if (is.null(start) && !is.null(minRaw)) start <- minRaw
   if (is.null(end)   && !is.null(maxRaw)) end   <- maxRaw
 
-  # For count data, natural floor is 0 unless explicitly specified otherwise
-  if (is.null(start)) {
-    start <- 0L
-  } else {
-    start <- max(0L, as.integer(ceiling(start)))
-  }
-
-  # For right-truncated models, natural ceiling is max_score
+  start <- if (is.null(start)) 0L else max(0L, as.integer(ceiling(start)))
   if (is.null(end)) {
     end <- if (!is.null(o$max_score)) o$max_score else as.integer(ceiling(attr(model$result, "max") %||% 100))
   } else {
     end <- as.integer(floor(end))
-    if (!is.null(o$max_score)) {
-      end <- min(end, o$max_score)
-    }
+    if (!is.null(o$max_score)) end <- min(end, o$max_score)
   }
-
   if (start >= end) {
     stop("'start' value (", start, ") must be strictly less than 'end' value (", end, ").")
   }
+  step <- if (is.null(step) || step < 1) 1L else max(1L, as.integer(round(step)))
 
-  # For discrete counts, step must be an integer >= 1
-  if (is.null(step) || step < 1) {
-    step <- 1L
-  } else {
-    step <- max(1L, as.integer(round(step)))
-  }
-
-  # Setup reliability and confidence intervals (Kelley's true-score formula)
-  rel <- FALSE
-  if (!is.null(reliability) && !is.null(CI) && !is.na(CI)) {
-    if (CI > .99999 || CI < .00001) {
-      stop("Confidence coefficient (CI) out of range. Please specify a value between 0 and 1.")
-    }
-    if (reliability > .9999 || reliability < .0001) {
-      stop("Reliability coefficient out of range. Please specify a value between 0 and 1.")
-    }
-    # Margin of error on z scale: z_{1 - alpha/2} * sqrt(r_xx * (1 - r_xx))
-    se <- stats::qnorm(1 - ((1 - CI) / 2)) * sqrt(reliability * (1 - reliability))
-    rel <- TRUE
-  }
-
-  # Get predicted CMP parameters for all requested ages
+  ci_info     <- .cnorm_ci_setup(CI = CI, reliability = reliability)
   predictions <- predictCoefficients_cmp(model, ages)
+  x           <- seq(from = start, to = end, by = step)
 
-  # Discrete raw count sequence
-  x <- seq(from = start, to = end, by = step)
-
-  # Scale metrics (defaults to T-scores: M = 50, SD = 10)
-  mScale  <- attr(model$result, "scaleMean") %||% 50
-  sdScale <- attr(model$result, "scaleSD")   %||% 10
-  if (!is.finite(mScale))  mScale  <- 50
-  if (!is.finite(sdScale)) sdScale <- 10
+  mScale  <- attr(model$result, "scaleMean")
+  sdScale <- attr(model$result, "scaleSD")
+  if (is.null(mScale))  mScale  <- 50
+  if (is.null(sdScale)) sdScale <- 10
+  descend <- isTRUE(attr(model$result, "descend"))
 
   result <- vector("list", length(ages))
-
-  # Generate norm table for each age using fast one-pass distribution evaluation
   for (k in seq_along(ages)) {
     mu_k <- predictions$mu[k]
     nu_k <- predictions$nu[k]
 
     tab <- cmp_table(
-      eta = base::log(mu_k),
-      nu = nu_k,
-      tol = o$tol,
+      eta       = base::log(mu_k),
+      nu        = nu_k,
+      tol       = o$tol,
       max_terms = cmp_max_terms(mu_k, o$max_terms),
       max_score = o$max_score
     )
-
     if (!tab$ok) {
       warning("CMP series did not converge for age ", ages[k],
               "; results may be unreliable. Consider increasing 'max_terms'.")
     }
 
-    # Extract point probabilities and cumulative distribution
-    # (Note: R indices are 1-based, so score x corresponds to index x + 1)
     J_max <- tab$J
-    idx <- x + 1L
+    idx   <- x + 1L
+    in_range <- idx <= length(tab$pmf)
 
     Px <- rep(0, length(x))
-    in_range <- idx <= length(tab$pmf)
     Px[in_range] <- tab$pmf[idx[in_range]]
 
     Pcum <- rep(1, length(x))
     Pcum[in_range] <- tab$cdf[idx[in_range]]
 
-    # Previous cumulative: P(Y <= x - 1)
     Pprev <- rep(0, length(x))
-    prev_idx <- x  # which is (x - 1) + 1
-    has_prev <- x > 0L & prev_idx <= length(tab$cdf)
-    Pprev[has_prev] <- tab$cdf[prev_idx[has_prev]]
+    has_prev <- x > 0L & x <= length(tab$cdf)
+    Pprev[has_prev] <- tab$cdf[x[has_prev]]
     Pprev[x > J_max] <- 1
 
-    # Mid-p percentile ranks: P(Y < x) + 0.5 * P(Y = x)
-    perc <- if (mid_p) Pprev + 0.5 * Px else Pcum
+    perc <- if (mid_p) {
+      p_asc <- Pprev + 0.5 * Px
+      if (descend) 1 - p_asc else p_asc
+    } else {
+      if (descend) 1 - Pprev else Pcum
+    }
     if (!tab$ok) perc[] <- NA_real_
 
-    # Standardized z-score limited to +/- range
     z <- stats::qnorm(pmin(pmax(perc, 1e-12), 1 - 1e-12))
     z <- pmin(pmax(z, -range), range)
-
-    # Norm score (e.g., T-score or IQ-score)
-    norm <- mScale + sdScale * z
+    norm <- if (!is.na(mScale) && !is.na(sdScale)) mScale + sdScale * z else rep(NA_real_, length(z))
 
     df <- data.frame(
-      x = x,
-      Px = Px,
-      Pcum = Pcum,
-      Percentile = perc * 100,
-      z = z,
-      norm = norm
+      x = x, Px = Px, Pcum = Pcum,
+      Percentile = perc * 100, z = z, norm = norm
     )
-
-    # Add Kelley's true score confidence intervals if reliability is provided
-    if (rel) {
-      zPredicted <- reliability * z
-      df$lowerCI <- (zPredicted - se) * sdScale + mScale
-      df$upperCI <- (zPredicted + se) * sdScale + mScale
-      df$lowerCI_PR <- pmax(0, pmin(100, stats::pnorm(zPredicted - se) * 100))
-      df$upperCI_PR <- pmax(0, pmin(100, stats::pnorm(zPredicted + se) * 100))
-    }
-
-    result[[k]] <- df
+    result[[k]] <- .cnorm_add_ci(df, z, mScale, sdScale, ci_info)
   }
 
   names(result) <- as.character(ages)
-  return(result)
+  result
 }
 
 #' Summarize a CMP Continuous Norming Model
 #'
-#' This function provides a summary of a fitted Conway-Maxwell-Poisson continuous norming
-#' model, including model fit statistics, convergence information, and parameter estimates.
-#'
-#' @param object An object of class "cnormCMP", typically the result of a call to
-#'   \code{\link{cnorm.cmp}}.
-#' @param ... Additional arguments passed to the summary method:
-#'   \itemize{
-#'      \item age An optional numeric vector of age values corresponding to the raw scores.
-#'        If provided along with \code{score}, additional fit statistics (R-squared, RMSE, bias)
-#'        and a calibration table (mean and SD of the z-residuals per age group) are calculated.
-#'      \item score An optional numeric vector of raw scores. Must be provided if \code{age} is given.
-#'      \item weights An optional numeric vector of weights for each observation.
-#'    }
-#'
-#' @return Invisibly returns a list containing detailed diagnostic information about the model.
-#'   The function primarily produces printed output summarizing the model.
-#'
-#' @details
-#' The summary includes basic model information, model fit statistics (log-likelihood, AIC, BIC),
-#' R-squared, RMSE and bias (if age and raw scores are provided), convergence information,
-#' and parameter estimates with standard errors, z-values and p-values. Coefficients refer to
-#' the log scale: log(mu) and log(nu); only the intercepts refer to the mean age. The
-#' calibration table should show means near 0 and SDs near 1 in every age group (the SD of
-#' mid-p z-scores is slightly below 1 for small counts; see \code{\link{residuals.cnormCMP}}).
-#'
-#' @examples
-#' \dontrun{
-#' model <- cnorm.cmp(speeded$age, speeded$raw)
-#' summary(model)
-#' summary(model, age = speeded$age, score = speeded$raw)
-#' }
-#'
+#' @param object An object of class \code{"cnormCMP"}.
+#' @param ... Optional \code{age}, \code{score}, \code{weights} for manifest fit
+#'   and per-age-group calibration table.
+#' @return Invisibly returns the diagnostics list.
 #' @seealso \code{\link{cnorm.cmp}}, \code{\link{diagnostics.cmp}}
 #' @export
 summary.cnormCMP <- function(object, ...) {
   args <- list(...)
-
-  if ("age" %in% names(args)) {
-    age <- args$age
-  } else {
-    if (length(args) > 0)
-      age <- args[[1]]
-    else
-      age <- NULL
-  }
-  if ("score" %in% names(args)) {
-    score <- args$score
-  } else {
-    if (length(args) > 1)
-      score <- args[[2]]
-    else
-      score <- NULL
-  }
-  if ("weights" %in% names(args)) {
-    weights <- args$weights
-  } else {
-    if (length(args) > 2)
-      weights <- args[[3]]
-    else
-      weights <- NULL
-  }
+  age     <- if ("age"     %in% names(args)) args$age     else if (length(args) >= 1L) args[[1L]] else NULL
+  score   <- if ("score"   %in% names(args)) args$score   else if (length(args) >= 2L) args[[2L]] else NULL
+  weights <- if ("weights" %in% names(args)) args$weights else if (length(args) >= 3L) args[[3L]] else NULL
 
   diag <- diagnostics.cmp(object, age, score, weights)
 
@@ -2256,9 +1553,11 @@ summary.cnormCMP <- function(object, ...) {
   if (!is.null(diag$max_score)) {
     cat("  Right-truncated at max_score =", diag$max_score, "\n")
   }
+  if (isTRUE(attr(object$result, "descend"))) {
+    cat("  Direction: Descending\n")
+  }
   cat("Number of observations:", diag$n_obs, "\n")
-  cat("Number of parameters:", diag$n_params, "\n")
-  cat("\n")
+  cat("Number of parameters:", diag$n_params, "\n\n")
 
   cat("Model Fit:\n")
   cat("  Log-likelihood:", round(diag$log_likelihood, 2), "\n")
@@ -2277,47 +1576,39 @@ summary.cnormCMP <- function(object, ...) {
   cat("  Max |gradient|:", format(diag$max_abs_gradient, digits = 3), "\n")
   cat("  Hessian condition number:", format(diag$hessian_cond, digits = 3), "\n")
   cat("  Message:", diag$message, "\n")
-  if (!is.null(diag$optim_message) && nzchar(diag$optim_message)) {
+  if (!is.null(diag$optim_message) && !is.na(diag$optim_message) && nzchar(diag$optim_message)) {
     cat("  Optimizer message:", diag$optim_message, "\n")
   }
   if (isTRUE(diag$nu_at_bound)) {
     cat("  WARNING: log(nu) reached its admissible range at observed ages;\n",
         "          standard errors and Wald tests are not valid.\n")
   }
-  if (!is.null(diag$note)) {
-    cat("  Note:", diag$note, "\n")
-  }
+  if (!is.null(diag$note)) cat("  Note:", diag$note, "\n")
   cat("\n")
 
   cat("Parameter Estimates:\n")
   cat("Location (mu) parameters (log scale):\n")
   mu_table <- data.frame(
-    Estimate = diag$mu_estimates,
-    `Std. Error` = diag$mu_se,
-    `z value` = diag$mu_z_values,
-    `Pr(>|z|)` = diag$mu_p_values,
+    Estimate = diag$mu_estimates, `Std. Error` = diag$mu_se,
+    `z value` = diag$mu_z_values, `Pr(>|z|)` = diag$mu_p_values,
     check.names = FALSE
   )
-  rownames(mu_table) <- paste0("log(mu)_", 0:(length(diag$mu_estimates) - 1))
+  rownames(mu_table) <- paste0("log(mu)_", seq_along(diag$mu_estimates) - 1L)
   print(mu_table, digits = 4)
 
   if (!is.null(diag$nu_estimates)) {
-    cat("\n")
-    cat("Dispersion (nu) parameters (log scale):\n")
+    cat("\nDispersion (nu) parameters (log scale):\n")
     nu_table <- data.frame(
-      Estimate = diag$nu_estimates,
-      `Std. Error` = diag$nu_se,
-      `z value` = diag$nu_z_values,
-      `Pr(>|z|)` = diag$nu_p_values,
+      Estimate = diag$nu_estimates, `Std. Error` = diag$nu_se,
+      `z value` = diag$nu_z_values, `Pr(>|z|)` = diag$nu_p_values,
       check.names = FALSE
     )
-    rownames(nu_table) <- paste0("log(nu)_", 0:(length(diag$nu_estimates) - 1))
+    rownames(nu_table) <- paste0("log(nu)_", seq_along(diag$nu_estimates) - 1L)
     print(nu_table, digits = 4)
   }
 
   if (!is.null(diag$calibration)) {
-    cat("\n")
-    cat("Calibration by age group (z-residuals; expected: mean 0, SD 1):\n")
+    cat("\nCalibration by age group (z-residuals; expected: mean 0, SD 1):\n")
     print(diag$calibration, digits = 3, row.names = FALSE)
   }
 
@@ -2326,40 +1617,21 @@ summary.cnormCMP <- function(object, ...) {
 
 #' Diagnostic Statistics for CMP Continuous Norming Model
 #'
-#' This function computes detailed diagnostic statistics for a fitted CMP model,
-#' including fit statistics, parameter estimates, and convergence information.
-#'
-#' @param object An object of class "cnormCMP"
-#' @param age An optional numeric vector of age values for computing fit statistics
-#' @param score An optional numeric vector of raw scores for computing fit statistics
-#' @param weights An optional numeric vector of observation weights
-#'
-#' @return A list containing comprehensive diagnostic information. Convergence is
-#'   reported in \code{converged}, \code{message} (interpretation of the \code{optim}
-#'   code), \code{optim_message} (message of the optimizer), \code{max_abs_gradient}
-#'   (largest absolute gradient component at the solution) and \code{hessian_cond}
-#'   (condition number of the Hessian in the orthogonalized parameterization).
-#'   Remarks that are not related to convergence are returned in \code{note}.
-#'   If \code{age} and \code{score} are given, \code{calibration} contains the mean and
-#'   SD of the mid-p z-residuals per age group.
-#'
+#' @param object An object of class \code{"cnormCMP"}.
+#' @param age Optional numeric vector of ages.
+#' @param score Optional numeric vector of raw scores.
+#' @param weights Optional numeric vector of observation weights.
+#' @return List of diagnostic statistics.
 #' @export
-diagnostics.cmp <- function(object,
-                            age = NULL,
-                            score = NULL,
-                            weights = NULL) {
-  if (!isCMP(object)) {
-    stop("Wrong object. Please provide object from class 'cnormCMP'.")
-  }
+diagnostics.cmp <- function(object, age = NULL, score = NULL, weights = NULL) {
+  if (!isCMP(object)) stop("Wrong object. Please provide object from class 'cnormCMP'.")
 
-  # Basic model information
-  n_obs <- attr(object$result, "N")
-  n_params <- length(object$result$par)
+  n_obs          <- attr(object$result, "N")
+  n_params       <- length(object$result$par)
   log_likelihood <- -object$result$value
-  AIC <- 2 * n_params - 2 * log_likelihood
-  BIC <- n_params * log(n_obs) - 2 * log_likelihood
+  AIC            <- 2 * n_params - 2 * log_likelihood
+  BIC            <- n_params * log(n_obs) - 2 * log_likelihood
 
-  # Parameter estimates and standard errors (element-wise: one NA does not blank the rest)
   mu_estimates <- object$mu_est
   nu_estimates <- object$nu_est
   n_mu <- length(mu_estimates)
@@ -2372,108 +1644,53 @@ diagnostics.cmp <- function(object,
   mu_se <- se[seq_len(n_mu)]
   nu_se <- if (n_nu > 0L) se[n_mu + seq_len(n_nu)] else NULL
 
-  # z-values and p-values (two-sided; pnorm(-|z|) keeps precision for tiny p-values)
   zfun <- function(est, s) ifelse(is.na(s) | s == 0, NA_real_, est / s)
   pfun <- function(z) ifelse(is.na(z), NA_real_, 2 * stats::pnorm(-abs(z)))
 
   mu_z_values <- zfun(mu_estimates, mu_se)
   mu_p_values <- pfun(mu_z_values)
-  if (n_nu > 0L) {
-    nu_z_values <- zfun(nu_estimates, nu_se)
-    nu_p_values <- pfun(nu_z_values)
-  } else {
-    nu_z_values <- NULL
-    nu_p_values <- NULL
-  }
+  nu_z_values <- if (n_nu > 0L) zfun(nu_estimates, nu_se) else NULL
+  nu_p_values <- if (n_nu > 0L) pfun(nu_z_values) else NULL
 
-  # Convergence information
-  converged <- object$result$convergence == 0
+  converged     <- object$result$convergence == 0
   n_evaluations <- object$result$counts["function"]
   message <- switch(
     as.character(object$result$convergence),
-    "0" = "Successful convergence",
-    "1" = "Maximum iterations reached",
+    "0"  = "Successful convergence",
+    "1"  = "Maximum iterations reached",
     "10" = "Degeneracy in Nelder-Mead simplex",
     "51" = "Warning from L-BFGS-B",
     "52" = "Error from L-BFGS-B",
     paste("Convergence code:", object$result$convergence)
   )
-  optim_message <- object$result$message
-  if (is.null(optim_message)) optim_message <- NA_character_
+  optim_message <- object$result$message %||% NA_character_
+  max_abs_gradient <- attr(object$result, "max_abs_gradient") %||% NA_real_
 
-  # Largest absolute gradient component at the solution
-  max_abs_gradient <- attr(object$result, "max_abs_gradient")
-  if (is.null(max_abs_gradient)) max_abs_gradient <- NA_real_
-
-  # Condition number of the Hessian (orthogonalized parameterization)
-  hessian_cond <- NA_real_
-  if (!is.null(object$result$hessian)) {
+  hessian_cond <- attr(object$result, "hessian_cond")
+  if (is.null(hessian_cond) && !is.null(object$result$hessian)) {
     hessian_cond <- tryCatch({
       ev <- eigen(object$result$hessian, symmetric = TRUE, only.values = TRUE)$values
       if (min(ev) > 0) max(ev) / min(ev) else Inf
-    }, error = function(e) {
-      NA_real_
-    })
+    }, error = function(e) NA_real_)
   }
+  if (is.null(hessian_cond)) hessian_cond <- NA_real_
 
-  # Calculate R-squared and calibration if age and score data are provided
-  R2 <- NA
-  rmse <- NA
-  bias <- NA
-  note <- NULL
-  calibration <- NULL
+  R2 <- NA_real_; rmse <- NA_real_; bias <- NA_real_
+  note <- NULL; calibration <- NULL
+
   if (!is.null(age) && !is.null(score)) {
-    if (length(age) != length(score)) {
-      stop("The lengths of 'age' and 'score' must be the same.")
-    }
+    mf   <- .cnorm_manifest_fit(object, age, score, weights)
+    R2   <- mf$R2; rmse <- mf$rmse; bias <- mf$bias
+
     keep <- is.finite(age) & is.finite(score)
     if (!is.null(weights)) keep <- keep & is.finite(weights)
-    age <- age[keep]
-    score <- score[keep]
-    if (!is.null(weights)) weights <- weights[keep]
+    age_c   <- age[keep]
+    score_c <- score[keep]
 
-    if (length(age) / length(unique(age)) > 50 &&
-        min(table(age)) > 30) {
-      data <- data.frame(group = age, raw = score)
-      data <- rankByGroup(
-        data = data,
-        raw = "raw",
-        group = "group",
-        weights = weights,
-        scale = c(
-          attr(object$result, "scaleMean"),
-          attr(object$result, "scaleSD")
-        )
-      )
-      norm_scores <- predict(object, data$group, data$raw)
-    } else{
-      data <- data.frame(age = age, raw = score)
-      data$groups <- getGroups(age)
-      width <- (max(age) - min(age)) / length(unique(data$groups))
-      data <- rankBySlidingWindow(
-        data,
-        age = "age",
-        raw = "raw",
-        width = width,
-        weights = weights,
-        scale = c(
-          attr(object$result, "scaleMean"),
-          attr(object$result, "scaleSD")
-        )
-      )
-      norm_scores <- predict(object, data$age, data$raw)
-    }
-
-    norm_manifest <- data$normValue
-    R2 <- cor(norm_scores, norm_manifest, use = "pairwise.complete.obs")^2
-    rmse <- sqrt(mean((norm_scores - norm_manifest)^2, na.rm = TRUE))
-    bias <- mean(norm_scores - norm_manifest, na.rm = TRUE)
-
-    # Calibration: mid-p z-residuals should have mean 0 and SD close to 1 in every age group
-    res <- residuals.cnormCMP(object, age, score, type = "z")
-    grp <- cmp_age_groups(age)
+    res <- residuals.cnormCMP(object, age_c, score_c, type = "z")
+    grp <- cmp_age_groups(age_c)
     calibration <- do.call(rbind, lapply(split(seq_along(res), grp), function(ix) {
-      data.frame(age = mean(age[ix]),
+      data.frame(age = mean(age_c[ix]),
                  n = length(ix),
                  mean_z = mean(res[ix], na.rm = TRUE),
                  sd_z = stats::sd(res[ix], na.rm = TRUE))
@@ -2483,151 +1700,62 @@ diagnostics.cmp <- function(object,
     note <- "No age and raw scores provided. Cannot calculate R2, RMSE, bias and calibration."
   }
 
-  # Return comprehensive diagnostic information
   list(
-    # Basic model info
-    mu_degree = object$mu_degree,
-    nu_degree = object$nu_degree,
-    nu = object$nu,
-    max_score = object$max_score,
-    n_obs = n_obs,
-    n_params = n_params,
-
-    # Fit statistics
-    log_likelihood = log_likelihood,
-    AIC = AIC,
-    BIC = BIC,
-    R2 = R2,
-    rmse = rmse,
-    bias = bias,
-    calibration = calibration,
-
-    # Parameter estimates
-    mu_estimates = mu_estimates,
-    nu_estimates = nu_estimates,
-
-    # Standard errors
-    mu_se = mu_se,
-    nu_se = nu_se,
-
-    # Test statistics
-    mu_z_values = mu_z_values,
-    nu_z_values = nu_z_values,
-    mu_p_values = mu_p_values,
-    nu_p_values = nu_p_values,
-
-    # Convergence info
-    converged = converged,
-    n_evaluations = n_evaluations,
-    max_abs_gradient = max_abs_gradient,
-    hessian_cond = hessian_cond,
+    mu_degree = object$mu_degree, nu_degree = object$nu_degree,
+    nu = object$nu, max_score = object$max_score,
+    n_obs = n_obs, n_params = n_params,
+    log_likelihood = log_likelihood, AIC = AIC, BIC = BIC,
+    R2 = R2, rmse = rmse, bias = bias, calibration = calibration,
+    mu_estimates = mu_estimates, nu_estimates = nu_estimates,
+    mu_se = mu_se, nu_se = nu_se,
+    mu_z_values = mu_z_values, nu_z_values = nu_z_values,
+    mu_p_values = mu_p_values, nu_p_values = nu_p_values,
+    converged = converged, n_evaluations = n_evaluations,
+    max_abs_gradient = max_abs_gradient, hessian_cond = hessian_cond,
     nu_at_bound = isTRUE(object$at_bound),
-    message = message,
-    optim_message = optim_message,
-    note = note
+    message = message, optim_message = optim_message, note = note
   )
 }
 
 #' Predict Norm Scores from Raw Scores (CMP model)
 #'
-#' This function calculates norm scores based on raw scores, age, and a fitted cnormCMP model.
+#' Calculates norm scores, z-scores, or percentile ranks from raw scores, age,
+#' and a fitted \code{cnormCMP} model. Supports \code{(age, score)},
+#' \code{newdata}, or zero arguments (in-sample).
 #'
-#' @param object A fitted model object of class 'cnormCMP'.
-#' @param ... Additional arguments passed to the prediction method:
-#'   \itemize{
-#'      \item age A numeric vector of ages, same length as score.
-#'      \item score A numeric vector of raw scores (integers).
-#'      \item range The range of the norm scores in standard deviations. Default is 3.
-#'        Thus, scores in the range of +/- 3 standard deviations are considered.
-#'        Applies to \code{type = "norm"} and \code{type = "z"}; use \code{Inf} to switch
-#'        the limit off.
-#'      \item mid_p Logical; use mid-p percentile ranks, P(Y < x) + 0.5 * P(Y = x)
-#'        (default TRUE), instead of P(Y <= x).
-#'      \item type What to return: \code{"norm"} (default; norm scores on the scale of the
-#'        model), \code{"z"} (z-scores) or \code{"percentile"} (percentile ranks in
-#'        0 to 100, never limited by \code{range}).
-#'    }
-#'
-#' @return A numeric vector of norm scores, z-scores or percentile ranks.
-#'
-#' @details
-#' The function predicts the CMP parameters (mu, nu) for each age using the provided
-#' model, calculates the (mid-)percentile rank of each raw score under the corresponding
-#' discrete distribution, and converts it to the norm scale specified in the model.
-#' Extreme percentiles are mapped to the boundary of the norm score range
-#' (mean +/- \code{range} standard deviations). A warning is issued for scores above \code{max_score} of a right-truncated model,
-#' and if the series could not be evaluated for some cases (NA is returned for them).
-#'
-#' @examples
-#' \dontrun{
-#' model <- cnorm.cmp(children$age, children$score)
-#' norm_scores <- predict(model, c(7, 8, 9, 10), c(25, 30, 18, 45))
-#'
-#' # Mid-p percentile ranks instead of norm scores
-#' predict(model, c(7, 8, 9, 10), c(25, 30, 18, 45), type = "percentile")
-#' }
-#'
+#' @param object A fitted model object of class \code{"cnormCMP"}.
+#' @param ... Additional arguments: \code{age}, \code{score}, \code{newdata},
+#'   \code{range} (default 3), \code{mid_p} (default TRUE), and \code{type}
+#'   (\code{"norm"}, \code{"z"}, or \code{"percentile"}).
+#' @return Numeric vector of norm scores, z-scores, or percentile ranks.
 #' @export
 #' @family predict
 predict.cnormCMP <- function(object, ...) {
   model <- object
-  args <- list(...)
+  if (!isCMP(model)) stop("Wrong object. Please provide object from class 'cnormCMP'.")
 
-
-  if ("age" %in% names(args)) {
-    age <- args$age
-  } else {
-    if (length(args) > 0)
-      age <- args[[1]]
-    else
-      age <- NULL
-  }
-  if ("score" %in% names(args)) {
-    score <- args$score
-  } else {
-    if (length(args) > 1)
-      score <- args[[2]]
-    else
-      score <- NULL
-  }
-
-  if (!isCMP(model)) {
-    stop("Wrong object. Please provide object from class 'cnormCMP'.")
-  }
+  args   <- list(...)
+  parsed <- .cnorm_extract_predict_args(model, args)
+  age    <- parsed$age
+  score  <- parsed$score
+  range  <- parsed$range
+  type   <- parsed$type
+  mid_p  <- if ("mid_p" %in% names(args)) isTRUE(args$mid_p) else TRUE
 
   if (is.null(age) || is.null(score)) {
-    stop("Both 'age' and 'score' must be provided.")
+    stop("Both 'age' and 'score' must be provided (or supply 'newdata').")
   }
-
   if (!is.numeric(age) || !is.numeric(score)) {
     stop("'age' and 'score' must be numeric vectors.")
   }
-
   if (length(age) != length(score)) {
     stop("The lengths of 'age' and 'score' must be the same.")
   }
-
   if (any(score < 0, na.rm = TRUE)) {
     stop("'score' contains negative values. Raw scores must be non-negative counts.")
   }
-
-  nms <- names(args)
-  if (is.null(nms)) nms <- rep("", length(args))
-  if ("range" %in% nms) {
-    range <- args$range
-  } else if (length(args) > 2 && !nzchar(nms[3])) {
-    range <- args[[3]]      # positional third argument (backward compatible)
-  } else {
-    range <- 3
-  }
   if (is.null(range) || !is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
     stop("'range' must be a single positive number (or Inf).")
-  }
-  mid_p <- if ("mid_p" %in% names(args)) isTRUE(args$mid_p) else TRUE
-  type <- if ("type" %in% names(args)) {
-    match.arg(args$type, c("norm", "z", "percentile"))
-  } else {
-    "norm"
   }
 
   if (any(abs(score - round(score)) > 1e-8, na.rm = TRUE)) {
@@ -2641,14 +1769,18 @@ predict.cnormCMP <- function(object, ...) {
             ") of the right-truncated model; they receive the highest percentile.")
   }
 
-  # Get predicted distribution parameters for each age
   predictions <- predictCoefficients_cmp(model, age)
-
-  # (Mid-)percentile ranks under the discrete distribution
   cp <- cmp_cum_pmf(score, mu = predictions$mu, nu = predictions$nu,
                     tol = o$tol, max_terms = o$max_terms, max_score = o$max_score)
-  percentiles <- if (mid_p) cp$cdf_prev + 0.5 * cp$pmf else cp$cdf
-  percentiles[!cp$ok] <- NA
+
+  descend <- isTRUE(attr(model$result, "descend"))
+  percentiles <- if (mid_p) {
+    p_asc <- cp$cdf_prev + 0.5 * cp$pmf
+    if (descend) 1 - p_asc else p_asc
+  } else {
+    if (descend) 1 - cp$cdf_prev else cp$cdf
+  }
+  percentiles[!cp$ok] <- NA_real_
 
   failed <- !cp$ok & is.finite(age) & is.finite(score)
   if (any(failed)) {
@@ -2656,23 +1788,13 @@ predict.cnormCMP <- function(object, ...) {
             " case(s); NA returned. Consider increasing 'max_terms' in cnorm.cmp().")
   }
 
-  if (type == "percentile") {
-    return(percentiles * 100)
-  }
+  if (type == "percentile") return(percentiles * 100)
 
   percentiles_c <- pmin(pmax(percentiles, 1e-12), 1 - 1e-12)
-  z_scores <- qnorm(percentiles_c)
+  z_scores <- pmin(pmax(stats::qnorm(percentiles_c), -range), range)
+  if (type == "z") return(z_scores)
 
-  # Apply range constraints
-  z_scores <- pmin(pmax(z_scores, -range), range)
-  if (type == "z") {
-    return(z_scores)
-  }
-
-  # Get scale information
-  mScale <- attr(model$result, "scaleMean")
+  mScale  <- attr(model$result, "scaleMean")
   sdScale <- attr(model$result, "scaleSD")
-
-  # Scale z-scores to specified norm scale
-  mScale + sdScale * z_scores
+  if (!is.na(mScale) && !is.na(sdScale)) mScale + sdScale * z_scores else percentiles * 100
 }

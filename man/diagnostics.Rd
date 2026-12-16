@@ -2,17 +2,25 @@
 % Please edit documentation in R/s3methods.R
 \name{diagnostics}
 \alias{diagnostics}
-\title{Model diagnostics for parametric models}
+\title{Model diagnostics for cNORM models}
 \usage{
 diagnostics(model, ...)
 }
 \arguments{
-\item{model}{A cnormBetaBinomial, cnormShash or cnormCMP object}
+\item{model}{A fitted model object from \code{\link{cnorm}} or any
+\code{cnorm.*} constructor.}
 
-\item{...}{Further arguments (e.g. age, score, weights) passed on}
+\item{...}{Further arguments (e.g., \code{age}, \code{score}, \code{weights})
+passed to the family-specific diagnostics function.}
+}
+\value{
+A list of model diagnostic metrics.
 }
 \description{
-Model diagnostics for parametric models
+Computes diagnostic and fit statistics for fitted cNORM models across all
+parametric families (\code{cnormBetaBinomial}, \code{cnormBetaBinomial2},
+\code{cnormShash}, \code{cnormCMP}, \code{cnormNormal}) as well as
+distribution-free Taylor polynomial models (\code{cnorm}).
 }
 \seealso{
 Other model:

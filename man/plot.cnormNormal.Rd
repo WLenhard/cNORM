@@ -7,12 +7,14 @@
 \method{plot}{cnormNormal}(x, ...)
 }
 \arguments{
-\item{x}{A fitted model object of class "cnormNormal"}
+\item{x}{A fitted model object of class \code{"cnormNormal"}.}
 
-\item{...}{Additional arguments including age, score, weights, percentiles, points}
+\item{...}{Additional arguments including \code{age}, \code{score},
+\code{weights}, \code{percentiles}, \code{points}. If \code{age} and
+\code{score} are omitted, stored training data are used.}
 }
 \value{
-A ggplot object
+A \code{ggplot} object.
 }
 \description{
 Plot Normal Regression Model with Data and Percentile Lines

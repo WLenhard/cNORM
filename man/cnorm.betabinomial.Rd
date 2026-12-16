@@ -14,86 +14,47 @@ cnorm.betabinomial(
   beta = 3,
   control = NULL,
   scale = "T",
-  plot = TRUE
+  plot = TRUE,
+  descend = FALSE
 )
 }
 \arguments{
-\item{age}{A numeric vector of predictor values (e.g., age).}
+\item{age}{Numeric vector of predictor values (e.g., age).}
 
-\item{score}{A numeric vector of response values.}
+\item{score}{Numeric vector of non-negative integer response values.}
 
-\item{n}{The maximum score (number of trials in the beta-binomial
-distribution). If NULL, max(score) is used.}
+\item{n}{Maximum score (number of trials). Defaults to \code{max(score)}.}
 
-\item{weights}{A numeric vector of weights for each observation.
-Default is NULL (equal weights).}
+\item{weights}{Optional numeric vector of observation weights.}
 
-\item{mode}{Integer specifying the mode of the model, either 1 or 2.
-Default is 2 (direct modelling of \eqn{\alpha} and \eqn{\beta};
-recommended). If set to 1, the model is fitted on the basis of
-\eqn{\mu} and \eqn{\sigma}, the predicted mean and standard deviation
-over age (kept for backwards compatibility).}
+\item{mode}{2 (default, direct \eqn{\alpha}/\eqn{\beta}) or 1 (\eqn{\mu}/\eqn{\sigma}).}
 
-\item{alpha}{Integer specifying the degree of the polynomial for the alpha
-model. Default is 3. If mode is set to 1, this parameter is used to
-specify the degree of the polynomial for the \eqn{\mu} model.}
+\item{alpha}{Polynomial degree for \eqn{\alpha} (or \eqn{\mu} in mode 1). Default 3.}
 
-\item{beta}{Integer specifying the degree of the polynomial for the beta
-model. Default is 3. If mode is set to 1, this parameter is used to
-specify the degree of the polynomial for the \eqn{\sigma} model.}
+\item{beta}{Polynomial degree for \eqn{\beta} (or \eqn{\sigma} in mode 1). Default 3.}
 
-\item{control}{A list of control parameters to be passed to the
-\code{optim} function. Parameters not specified are filled with
-defaults, namely \code{list(reltol = 1e-8, maxit = 1000)} for mode 1
-and adaptive L-BFGS-B settings (factr between 1e4 and 1e6, maxit
-proportional to the number of parameters) for mode 2.}
+\item{control}{Optional control list passed to \code{\link[stats]{optim}}.}
 
-\item{scale}{Type of norm scale, either "T" (default), "IQ", "z" or a
-double vector with the mean and standard deviation.}
+\item{scale}{Norm scale: \code{"T"} (default), \code{"IQ"}, \code{"z"},
+\code{"percentile"}, or \code{c(M, SD)}.}
 
-\item{plot}{Logical indicating whether to plot the model. Default is TRUE.}
+\item{plot}{Logical; display diagnostic percentile plot (default \code{TRUE}).}
+
+\item{descend}{Logical; if \code{TRUE}, lower raw scores receive higher norm
+scores (e.g., error counts on an \code{n}-item test). Default \code{FALSE}.}
 }
 \value{
-A list of class "cnormBetaBinomial" or "cnormBetaBinomial2".
-  In case of mode 2 containing:
-  \item{alpha_est}{Estimated coefficients for the alpha model}
-  \item{beta_est}{Estimated coefficients for the beta model}
-  \item{se}{Standard errors of the estimated coefficients}
-  \item{alpha_degree}{Degree of the polynomial for the alpha model}
-  \item{beta_degree}{Degree of the polynomial for the beta model}
-  \item{result}{Full result from the optimization procedure}
+An object of class \code{c("cnormBetaBinomial2", "cnormFit")} or
+  \code{c("cnormBetaBinomial", "cnormFit")}.
 }
 \description{
-This function fits a beta-binomial regression model where both the
-\eqn{\alpha} and \eqn{\beta} parameters of the beta-binomial distribution
-are modeled as polynomial functions of the predictor variable (typically
-age). Setting mode to 1 fits a beta-binomial model on the basis of
-\eqn{\mu} and \eqn{\sigma}, setting it to 2 (default and recommended)
-fits a beta-binomial model directly on the basis of \eqn{\alpha} and
-\eqn{\beta}.
-}
-\details{
-The function standardizes the input variables, fits polynomial models for
-both distribution parameters, and uses maximum likelihood estimation with
-analytic gradients to find the optimal parameters. In mode 2, the
-optimization is performed using the L-BFGS-B method.
-
-Please note that the model fit indices (log-likelihood, AIC, BIC) of
-mode 1 and mode 2 models are not directly comparable, since mode 1
-maximizes a normal likelihood on standardized scores, whereas mode 2
-maximizes the discrete beta-binomial likelihood on the raw scores.
+Fits a beta-binomial regression model where \eqn{\alpha} and \eqn{\beta}
+(\code{mode = 2}, recommended default) or \eqn{\mu} and \eqn{\sigma}
+(\code{mode = 1}) vary as polynomial functions of age.
 }
 \examples{
 \dontrun{
-# Fit a beta-binomial regression model to the PPVT data
 model <- cnorm.betabinomial(ppvt$age, ppvt$raw, n = 228)
 summary(model)
-
-# Use weights for post-stratification
-marginals <- data.frame(var = c("sex", "sex", "migration", "migration"),
-                        level = c(1,2,0,1),
-                        prop = c(0.51, 0.49, 0.65, 0.35))
-weights <- computeWeights(ppvt, marginals)
-model <- cnorm.betabinomial(ppvt$age, ppvt$raw, n = 228, weights = weights)
 }
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/shash.R
 \name{log_likelihood_shash}
 \alias{log_likelihood_shash}
-\title{Calculate the negative log-likelihood for a shash regression model}
+\title{Negative log-likelihood for a SHASH regression model}
 \usage{
 log_likelihood_shash(
   params,
@@ -16,28 +16,20 @@ log_likelihood_shash(
 )
 }
 \arguments{
-\item{params}{A numeric vector containing all model parameters}
+\item{params}{Parameter vector.}
 
-\item{X_mu}{Design matrix for location parameter}
+\item{X_mu, X_sigma, X_epsilon, X_delta}{Design matrices.}
 
-\item{X_sigma}{Design matrix for scale parameter}
+\item{y}{Response vector.}
 
-\item{X_epsilon}{Design matrix for skewness parameter}
+\item{weights}{Optional observation weights.}
 
-\item{X_delta}{Design matrix for tail weight parameter (or NULL for fixed delta)}
-
-\item{y}{Response vector}
-
-\item{weights}{Observation weights}
-
-\item{fixed_delta}{If not NULL, the delta parameter is fixed to this value}
+\item{fixed_delta}{Fixed delta when \code{X_delta} is NULL.}
 }
 \value{
-The negative log-likelihood of the model
+Negative log-likelihood scalar.
 }
 \description{
-This function computes the negative log-likelihood for a Sinh-Arcsinh regression model
-where the location, scale, skewness, and (optionally) tail weight parameters
-are modeled as functions of predictors.
+Negative log-likelihood for a SHASH regression model
 }
 \keyword{internal}

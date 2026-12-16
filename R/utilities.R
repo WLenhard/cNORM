@@ -124,17 +124,17 @@ weighted.quantile <- function(x,
 #' Weighted quantile estimator through case inflation
 #'
 #' Applies weighted ranking numerically by inflating cases according to weight. This function
-#' will be resource intensive, if inflated cases get too high and in this cases, it switches
+#' will be resource intensive if inflated cases get too high, in which case it switches
 #' to the parametric Harrell-Davis estimator.
 #'
 #' @param x A numerical vector
 #' @param probs Numerical vector of quantiles
 #' @param weights A numerical vector with weights; should have the same length as x.
-#' @param degree power parameter for case inflation (default = 3, equaling factor 1000)
-#' If no weights are provided (NULL), it falls back to the base quantile function, type 7
-#' @param cutoff stop criterion for the sum of standardized weights to switch to Harrell-Davis,
-#' default = 1000000
-#' @return the quantiles
+#'   If no weights are provided (NULL), falls back to the base quantile function (type 7).
+#' @param degree Power parameter for case inflation (default = 3, equaling factor 1000).
+#' @param cutoff Stop criterion for the sum of standardized weights to switch to Harrell-Davis,
+#'   default = 10000000.
+#' @return The quantiles.
 #' @export
 weighted.quantile.inflation <- function(x,
                                         probs,
@@ -145,20 +145,29 @@ weighted.quantile.inflation <- function(x,
     return(quantile(x, probs = probs))
   }
 
-  data <- x
-  w <- round(weights / min(weights) * (10^degree), digits = 0)
+  w <- as.integer(round(weights / min(weights) * (10^degree), digits = 0))
 
-  # switch to Harrell Davis, if computations gets to resource intensive
-  if (sum(w) > cutoff) {
-    print("Inflation too intense - switching to parametric Harrel-Davis estimator")
+  if (sum(as.numeric(w)) > cutoff) {
+    message("Inflation too intense - switching to Harrell-Davis estimator.")
     return(weighted.quantile.harrell.davis(x, probs, weights))
-  } else{
-    # expand
-    for (i in 1:length(x)) {
-      data <- c(data, rep(data[i], w[i]))
-    }
-    return(quantile(data, probs = probs))
   }
+
+  data <- rep(x, times = w + 1L)
+  quantile(data, probs = probs)
+}
+
+#' Null-coalescing operator for R >= 4.0.0 compatibility
+#' @keywords internal
+#' @noRd
+`%||%` <- function(x, y) {
+  if (is.null(x)) y else x
+}
+
+#' Check if an object is any fitted top-level cNORM model
+#' @keywords internal
+#' @noRd
+isCnormFit <- function(model) {
+  inherits(model, "cnormFit") || isTaylor(model) || isParametric(model)
 }
 
 
@@ -501,7 +510,7 @@ simulateRasch <- function(data = NULL,
 #' @export
 buildCnormObject <- function(data, model) {
   result <- list(data = data, model = model)
-  class(result) <- "cnorm"
+  class(result) <- c("cnorm", "cnormFit")
   return(result)
 }
 

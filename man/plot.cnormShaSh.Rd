@@ -7,12 +7,14 @@
 \method{plot}{cnormShash}(x, ...)
 }
 \arguments{
-\item{x}{A fitted model object of class "cnormShash"}
+\item{x}{A fitted model object of class \code{"cnormShash"}.}
 
-\item{...}{Additional arguments including age, score, weights, percentiles, points}
+\item{...}{Additional arguments including \code{age}, \code{score},
+\code{weights}, \code{percentiles}, \code{points}. If \code{age} and
+\code{score} are omitted, stored training data are used.}
 }
 \value{
-A ggplot object
+A \code{ggplot} object.
 }
 \description{
 Plot Sinh-Arcsinh Model with Data and Percentile Lines

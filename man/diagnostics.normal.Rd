@@ -7,18 +7,17 @@
 diagnostics.normal(object, age = NULL, score = NULL, weights = NULL)
 }
 \arguments{
-\item{object}{An object of class "cnormNormal"}
+\item{object}{An object of class \code{"cnormNormal"}.}
 
-\item{age}{An optional numeric vector of age values for computing fit statistics}
+\item{age}{Optional numeric vector of ages.}
 
-\item{score}{An optional numeric vector of raw scores for computing fit statistics}
+\item{score}{Optional numeric vector of raw scores.}
 
-\item{weights}{An optional numeric vector of observation weights}
+\item{weights}{Optional numeric vector of observation weights.}
 }
 \value{
-A list containing comprehensive diagnostic information
+List of diagnostic statistics.
 }
 \description{
-This function computes detailed diagnostic statistics for a fitted normal regression model,
-including fit statistics, parameter estimates, and convergence information.
+Diagnostic Statistics for Normal Continuous Norming Model
 }

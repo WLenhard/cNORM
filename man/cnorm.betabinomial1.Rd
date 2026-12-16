@@ -2,7 +2,7 @@
 % Please edit documentation in R/betaBinomial.R
 \name{cnorm.betabinomial1}
 \alias{cnorm.betabinomial1}
-\title{Fit a beta binomial regression model (mode 1, mu/sigma parameterization)}
+\title{Fit a beta-binomial regression model (mode 1, mu/sigma parameterization)}
 \usage{
 cnorm.betabinomial1(
   age,
@@ -13,58 +13,35 @@ cnorm.betabinomial1(
   sigma = 3,
   control = NULL,
   scale = "T",
-  plot = TRUE
+  plot = TRUE,
+  descend = FALSE
 )
 }
 \arguments{
-\item{age}{A numeric vector of predictor values (e.g., age).}
+\item{age}{Numeric predictor vector.}
 
-\item{score}{A numeric vector of response values.}
+\item{score}{Numeric response vector.}
 
-\item{n}{Number of items in the test, resp. maximum score to be achieved.}
+\item{n}{Maximum score / number of trials.}
 
-\item{weights}{A numeric vector of weights for each observation.
-Default is NULL (equal weights).}
+\item{weights}{Optional observation weights.}
 
-\item{mu}{Integer specifying the degree of the polynomial for the mean
-model. Default is 3.}
+\item{mu}{Polynomial degree for mean model (default 3).}
 
-\item{sigma}{Integer specifying the degree of the polynomial for the
-standard deviation model. Default is 3.}
+\item{sigma}{Polynomial degree for log-SD model (default 3).}
 
-\item{control}{A list of control parameters to be passed to the
-\code{optim} function. Any parameters not specified are filled with
-the defaults \code{list(reltol = 1e-8, maxit = 1000)}.}
+\item{control}{Optional control list for \code{\link[stats]{optim}}.}
 
-\item{scale}{Type of norm scale, either T (default), IQ, z or percentile
-(= no transformation); a double vector with the mean and standard
-deviation can be provided as well, e.g. c(10, 3) for Wechsler scale
-index points.}
+\item{scale}{Norm scale specification (default \code{"T"}).}
 
-\item{plot}{Logical indicating whether to plot the model. Default is TRUE.}
+\item{plot}{Logical; display percentile plot (default \code{TRUE}).}
+
+\item{descend}{Logical; descending raw-score scale (default \code{FALSE}).}
 }
 \value{
-A list of class "cnormBetaBinomial" containing:
-  \item{beta_est}{Estimated coefficients for the mean model}
-  \item{gamma_est}{Estimated coefficients for the log-standard deviation model}
-  \item{se}{Standard errors of the estimated coefficients}
-  \item{mu}{Degree of the polynomial for the mean model}
-  \item{sigma}{Degree of the polynomial for the standard deviation model}
-  \item{result}{Full result from the optimization procedure}
+Object of class \code{c("cnormBetaBinomial", "cnormFit")}.
 }
 \description{
-This function fits a beta binomial regression model where both the mean and
-standard deviation of the response variable are modeled as polynomial
-functions of the predictor variable. While 'cnorm.betabinomial2' fits a
-beta-binomial model directly on the basis of \eqn{\alpha} and \eqn{\beta},
-this function fits \eqn{\mu} and \eqn{\sigma}, which are then used to
-estimate the beta binomial distribution parameters. Kept for backwards
-compatibility; 'cnorm.betabinomial2' is the recommended default.
-}
-\details{
-The function standardizes the input variables, fits polynomial models for
-both the mean and standard deviation, and uses maximum likelihood
-estimation with analytic gradients to find the optimal parameters. The
-optimization is performed using the BFGS method.
+Fit a beta-binomial regression model (mode 1, mu/sigma parameterization)
 }
 \keyword{internal}

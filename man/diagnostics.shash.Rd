@@ -7,18 +7,17 @@
 diagnostics.shash(object, age = NULL, score = NULL, weights = NULL)
 }
 \arguments{
-\item{object}{An object of class "cnormShash"}
+\item{object}{An object of class \code{"cnormShash"}.}
 
-\item{age}{An optional numeric vector of age values for computing fit statistics}
+\item{age}{Optional numeric vector of ages.}
 
-\item{score}{An optional numeric vector of raw scores for computing fit statistics}
+\item{score}{Optional numeric vector of raw scores.}
 
-\item{weights}{An optional numeric vector of observation weights}
+\item{weights}{Optional numeric vector of observation weights.}
 }
 \value{
-A list containing comprehensive diagnostic information
+List of diagnostic statistics.
 }
 \description{
-This function computes detailed diagnostic statistics for a fitted shash model,
-including fit statistics, parameter estimates, and convergence information.
+Diagnostic Statistics for Sinh-Arcsinh Continuous Norming Model
 }

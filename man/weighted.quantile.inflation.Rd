@@ -17,19 +17,19 @@ weighted.quantile.inflation(
 
 \item{probs}{Numerical vector of quantiles}
 
-\item{weights}{A numerical vector with weights; should have the same length as x.}
+\item{weights}{A numerical vector with weights; should have the same length as x.
+If no weights are provided (NULL), falls back to the base quantile function (type 7).}
 
-\item{degree}{power parameter for case inflation (default = 3, equaling factor 1000)
-If no weights are provided (NULL), it falls back to the base quantile function, type 7}
+\item{degree}{Power parameter for case inflation (default = 3, equaling factor 1000).}
 
-\item{cutoff}{stop criterion for the sum of standardized weights to switch to Harrell-Davis,
-default = 1000000}
+\item{cutoff}{Stop criterion for the sum of standardized weights to switch to Harrell-Davis,
+default = 10000000.}
 }
 \value{
-the quantiles
+The quantiles.
 }
 \description{
 Applies weighted ranking numerically by inflating cases according to weight. This function
-will be resource intensive, if inflated cases get too high and in this cases, it switches
+will be resource intensive if inflated cases get too high, in which case it switches
 to the parametric Harrell-Davis estimator.
 }

@@ -7,54 +7,27 @@
 \method{predict}{cnormCMP}(object, ...)
 }
 \arguments{
-\item{object}{A fitted model object of class 'cnormCMP'.}
+\item{object}{A fitted model object of class \code{"cnormCMP"}.}
 
-\item{...}{Additional arguments passed to the prediction method:
-\itemize{
-   \item age A numeric vector of ages, same length as score.
-   \item score A numeric vector of raw scores (integers).
-   \item range The range of the norm scores in standard deviations. Default is 3.
-     Thus, scores in the range of +/- 3 standard deviations are considered.
-     Applies to \code{type = "norm"} and \code{type = "z"}; use \code{Inf} to switch
-     the limit off.
-   \item mid_p Logical; use mid-p percentile ranks, P(Y < x) + 0.5 * P(Y = x)
-     (default TRUE), instead of P(Y <= x).
-   \item type What to return: \code{"norm"} (default; norm scores on the scale of the
-     model), \code{"z"} (z-scores) or \code{"percentile"} (percentile ranks in
-     0 to 100, never limited by \code{range}).
- }}
+\item{...}{Additional arguments: \code{age}, \code{score}, \code{newdata},
+\code{range} (default 3), \code{mid_p} (default TRUE), and \code{type}
+(\code{"norm"}, \code{"z"}, or \code{"percentile"}).}
 }
 \value{
-A numeric vector of norm scores, z-scores or percentile ranks.
+Numeric vector of norm scores, z-scores, or percentile ranks.
 }
 \description{
-This function calculates norm scores based on raw scores, age, and a fitted cnormCMP model.
-}
-\details{
-The function predicts the CMP parameters (mu, nu) for each age using the provided
-model, calculates the (mid-)percentile rank of each raw score under the corresponding
-discrete distribution, and converts it to the norm scale specified in the model.
-Extreme percentiles are mapped to the boundary of the norm score range
-(mean +/- \code{range} standard deviations). A warning is issued for scores above \code{max_score} of a right-truncated model,
-and if the series could not be evaluated for some cases (NA is returned for them).
-}
-\examples{
-\dontrun{
-model <- cnorm.cmp(children$age, children$score)
-norm_scores <- predict(model, c(7, 8, 9, 10), c(25, 30, 18, 45))
-
-# Mid-p percentile ranks instead of norm scores
-predict(model, c(7, 8, 9, 10), c(25, 30, 18, 45), type = "percentile")
-}
-
+Calculates norm scores, z-scores, or percentile ranks from raw scores, age,
+and a fitted \code{cnormCMP} model. Supports \code{(age, score)},
+\code{newdata}, or zero arguments (in-sample).
 }
 \seealso{
 Other predict:
 \code{\link[=derivationTable]{derivationTable()}},
 \code{\link[=getNormCurve]{getNormCurve()}},
 \code{\link[=normTable.default]{normTable.default()}},
+\code{\link[=predict.cnorm]{predict.cnorm()}},
 \code{\link[=predict.cnormBetaBinomial]{predict.cnormBetaBinomial()}},
-\code{\link[=predict.cnormBetaBinomial2]{predict.cnormBetaBinomial2()}},
 \code{\link[=predict.cnormNormal]{predict.cnormNormal()}},
 \code{\link[=predict.cnormShash]{predict.cnormShash()}},
 \code{\link[=predictNorm]{predictNorm()}},

@@ -17,192 +17,92 @@ cnorm.cmp(
   tol = 1e-12,
   plot = TRUE,
   max_score = NULL,
-  start = NULL
+  start = NULL,
+  descend = FALSE
 )
 }
 \arguments{
-\item{age}{A numeric vector of predictor values (typically age, but can be any continuous predictor).}
+\item{age}{Numeric vector of predictor values (typically age).}
 
-\item{score}{A numeric vector of raw scores. Must be the same length as age and must
-consist of non-negative integers (counts).}
+\item{score}{Numeric vector of non-negative integer counts, same length as \code{age}.}
 
-\item{weights}{An optional numeric vector of non-negative weights for each observation.
-If NULL (default), all observations are weighted equally. Weights enter the
-likelihood as multipliers (e.g., post-stratification weights). AIC, BIC and the
-Hessian-based standard errors are strictly valid only for frequency weights; the
-sample size used in BIC is the number of rows.}
+\item{weights}{Optional numeric vector of non-negative observation weights.}
 
-\item{mu_degree}{Integer (>= 1) specifying the degree of the polynomial for log(mu(age)).
-Default is 3. Note that the polynomial acts on the log scale, so lower degrees
-than in the Taylor or shash approaches are often sufficient.}
+\item{mu_degree}{Positive integer polynomial degree for \code{log(mu(age))} (default 3).}
 
-\item{nu_degree}{Integer specifying the degree of the polynomial for log(nu(age)).
-Default is 2. Use \code{0} for a constant but estimated dispersion, and \code{NULL}
-to fix the dispersion at the value given in \code{nu} (\code{nu = 1} yields a
-Poisson regression). Recommendation: keep \code{nu_degree} low to avoid overfitting.}
+\item{nu_degree}{Non-negative integer polynomial degree for \code{log(nu(age))}
+(default 2; \code{0} = constant estimated dispersion), or \code{NULL} to fix
+dispersion at \code{nu} (\code{nu = 1} yields Poisson regression).}
 
-\item{nu}{Fixed dispersion parameter (must be > 0), used only if \code{nu_degree} is NULL.
-Default is 1. Values < 1: over-dispersion; > 1: under-dispersion.}
+\item{nu}{Fixed dispersion (> 0, default 1), used when \code{nu_degree = NULL}.}
 
-\item{control}{An optional list of control parameters passed to \code{optim}. Any
-parameters not specified are filled with defaults:
-\itemize{
-  \item \code{factr}: Controls precision of optimization (default: 1e3). A less extreme
-    value than in the shash module is used because the normalizing constant is evaluated
-    with a finite truncation tolerance, which limits attainable function precision.
-  \item \code{maxit}: Maximum number of iterations (default: n_parameters * 200)
-  \item \code{lmm}: Memory limit for L-BFGS-B (default: min(n_parameters, 20))
-}}
+\item{control}{Optional control list passed to \code{\link[stats]{optim}}
+(defaults: \code{factr = 1e3}, \code{maxit = n_param * 200},
+\code{lmm = min(n_param, 20)}).}
 
-\item{scale}{Character string or numeric vector specifying the type of norm scale for output.
-This affects the scaling of derived norm scores but does not influence model fitting:
-\itemize{
-  \item "T": T-scores (mean = 50, SD = 10) - default
-  \item "IQ": IQ-like scores (mean = 100, SD = 15)
-  \item "z": z-scores (mean = 0, SD = 1)
-  \item c(M, SD): Custom scale with specified mean M and standard deviation SD
-}}
+\item{scale}{Norm scale: \code{"T"} (default), \code{"IQ"}, \code{"z"},
+\code{"percentile"}, or \code{c(M, SD)}.}
 
-\item{max_terms}{Maximum number of terms used to evaluate the normalizing constant
-Z(mu, nu). Default (NULL) is \code{max(2000, 20 * max(score))}. Increase only if
-a warning indicates that the series did not converge. The value is stored in the
-model and also applied in \code{predict}, \code{normTable} and \code{plot}.}
+\item{max_terms}{Maximum number of series terms for \eqn{Z(\mu, \nu)}
+(default \code{max(2000, 20 * max(score))}).}
 
-\item{tol}{Relative truncation tolerance for the normalizing constant (default 1e-12).
-Also stored and re-used in all downstream functions.}
+\item{tol}{Relative truncation tolerance for the series (default \code{1e-12}).}
 
-\item{plot}{Logical indicating whether to automatically display a diagnostic plot of the
-fitted model. Default is TRUE.}
+\item{plot}{Logical; display diagnostic percentile plot (default \code{TRUE}).}
 
-\item{max_score}{Optional positive integer: the maximum attainable raw score (e.g., the
-number of items on the sheet). If given, the distribution is right-truncated at this
-value (see section "Right-truncated model"). Default \code{NULL}: no ceiling.}
+\item{max_score}{Optional positive integer ceiling for right-truncation
+(default \code{NULL}: unbounded counts).}
 
 \item{start}{Optional list with numeric vectors \code{mu} and (optionally) \code{nu}
-containing starting values for the polynomial coefficients (on the scale of
-\code{mu_est} / \code{nu_est}, i.e., of a previously fitted model). Shorter vectors
-are padded with zeros, which allows warm starts from lower polynomial degrees.
-If the optimization fails from these values, the default starting values are used.}
+for warm-starting the optimizer.}
+
+\item{descend}{Logical; if \code{TRUE}, lower raw counts (e.g., error or symptom
+counts) receive higher norm scores. Default \code{FALSE}.}
 }
 \value{
-An object of class "cnormCMP" containing the fitted model results. This is a list with:
-  \item{mu_est}{Coefficients of the polynomial for log(mu(age)). The first coefficient is the intercept.}
-  \item{nu_est}{Coefficients of the polynomial for log(nu(age)); NULL if nu is fixed.}
-  \item{nu}{The fixed dispersion value (relevant if \code{nu_degree} is NULL).}
-  \item{se}{Standard errors of all estimated coefficients (NA where they could not be computed).}
-  \item{mu_degree, nu_degree}{The polynomial degrees used.}
-  \item{max_score}{The ceiling used for right-truncation (NULL if none).}
-  \item{at_bound}{Logical; TRUE if the predictor of log(nu) reached the admissible range
-    at an observed age (standard errors and Wald tests are then not valid).}
-  \item{vcov}{Covariance matrix of the coefficients (mu coefficients first); NULL if unavailable.}
-  \item{result}{Output from \code{optim} and the data attributes needed for prediction.
-    \emph{Note:} the optimizer works in an orthogonalized (QR) parameterization of the
-    polynomials for numerical stability; \code{result$par} and \code{result$hessian}
-    refer to this parameterization. Use \code{mu_est}, \code{nu_est}, \code{se} and
-    \code{vcov} for coefficients on the usual polynomial scale.}
+An object of class \code{c("cnormCMP", "cnormFit")} containing
+  \code{mu_est}, \code{nu_est}, \code{nu}, \code{se}, \code{mu_degree},
+  \code{nu_degree}, \code{max_score}, \code{at_bound}, \code{descend},
+  \code{vcov}, \code{data}, and \code{result}.
 }
 \description{
-This function fits a Conway-Maxwell-Poisson regression model (Conway & Maxwell, 1962;
-Shmueli et al., 2005) for continuous norming of count data, e.g., speeded tests where
-the raw score is the number of correctly processed items within a time limit. Both
-the location parameter mu(age) and the dispersion parameter nu(age) vary smoothly as
-polynomial functions of age (or any other continuous predictor). In contrast to the
-Poisson model, the CMP distribution does not force variance = mean: it can model
-over-dispersion (nu < 1), equi-dispersion (nu = 1, Poisson) and under-dispersion
-(nu > 1).
-}
-\details{
-Parameters are estimated by maximum likelihood with L-BFGS-B and analytic gradients.
-The CMP distribution belongs to the exponential family in (log lambda, -nu), so the
-score equations are simple moment conditions: the gradient with respect to the linear
-predictors only requires E(Y) and E(log Y!) under the current CMP distribution, which
-are obtained from the same truncated series as the normalizing constant. Series
-evaluation is vectorized, truncation is adaptive with a rigorous geometric tail bound,
-and observations sharing the same (mu, nu) (e.g., age groups) are evaluated only once.
-
-\subsection{Differences to the beta-binomial and shash models}{
-The (untruncated) CMP distribution has an unbounded support. It is appropriate for
-speeded tests and other open-ended counts. For tests with a fixed number of items and
-a hard ceiling (accuracy tests), the beta-binomial model respects this bound, whereas
-the untruncated CMP model assigns (small) probability mass to scores above the ceiling.
-Use \code{max_score} for speeded tests with a finite number of items.
-}
-}
-\note{
-\itemize{
-  \item Raw scores must be non-negative integers.
-  \item The dispersion is restricted to nu in [0.05, 20] by clamping the predictor of
-    log(nu).
-  \item Polynomial models can exhibit edge effects; predict outside the observed age range
-    with caution.
-  \item Because the distribution is discrete, norm tables are step-like in the raw score.
-  \item AIC/BIC are not comparable between the discrete CMP model and continuous
-    (shash) or distribution-free models.
-}
+Fits a Conway-Maxwell-Poisson regression model (Conway & Maxwell, 1962;
+Shmueli et al., 2005) for continuous norming of count data, e.g., speeded tests
+where the raw score is the number of correctly processed items within a time
+limit, or error/symptom counts (with \code{descend = TRUE}). Both the location
+parameter \code{mu(age)} and the dispersion parameter \code{nu(age)} vary
+smoothly as polynomial functions of age (log link). Unlike Poisson regression,
+CMP models over-dispersion (\code{nu < 1}), equi-dispersion (\code{nu = 1},
+Poisson), and under-dispersion (\code{nu > 1}).
 }
 \section{Parameterization}{
 
 The probability mass function is
 \deqn{P(Y = y) = \frac{1}{Z(\mu, \nu)} \left(\frac{\mu^y}{y!}\right)^\nu, \quad
   Z(\mu, \nu) = \sum_{j=0}^{\infty} \left(\frac{\mu^j}{j!}\right)^\nu}
-i.e., the Poisson kernel raised to the power nu. This is the classical CMP
-distribution with rate \eqn{\lambda = \mu^\nu}. \strong{Note:} the coefficients are
-therefore \emph{not} those of \pkg{COMPoissonReg}, which models \eqn{\lambda} (or
-the mean in its mean-parametrized variants) directly. Modelling \eqn{\mu} instead of
-\eqn{\lambda} (i) makes mu interpretable as an approximate mean,
-\eqn{E(Y) \approx \mu - (\nu - 1)/(2\nu)}, with \eqn{Var(Y) \approx \mu/\nu}
-(the exact moments are available via \code{\link{predictMoments}}),
-(ii) decouples the location and dispersion parameters, which stabilizes the optimization
-and the standard errors, and (iii) yields trivial starting values (a Poisson regression).
-The model is
+with classical rate \eqn{\lambda = \mu^\nu}. The regression model is
 \deqn{\log \mu(a) = \sum_{k=0}^{K_\mu} \beta_k a^k, \qquad
       \log \nu(a) = \sum_{k=0}^{K_\nu} \gamma_k a^k}
-with standardized age \code{a = (age - mean(age)) / sd(age)}.
-The coefficients refer to the log scale; only the intercepts refer to the mean age.
+in standardized age \code{a = (age - mean(age)) / sd(age)}.
 }
 
 \section{Right-truncated model}{
 
-Many speeded tests have a finite number of items on the test sheet. If \code{max_score}
-is given, the CMP distribution is truncated to \eqn{\{0, 1, \dots, M\}} with
-\eqn{M} = \code{max_score} (the normalizing constant is summed up to \eqn{M} only), so that no
-probability mass is assigned to impossible scores and percentile ranks are properly
-normalized at the ceiling. In this case, mu and nu are the parameters of the
-\emph{truncated} distribution and the approximations of mean and variance above no
-longer hold near the ceiling; use \code{\link{predictMoments}} for exact moments.
-}
-
-\section{Shape flexibility}{
-
-For large mu, the skewness of the CMP distribution is approximately
-\eqn{1/\sqrt{\mu\nu}}, i.e., the shape is nearly determined by mean and variance. If
-skewness or kurtosis vary independently across age, the SHASH model
-(\code{\link{cnorm.shash}}) or the distribution-free approach are more flexible.
+If \code{max_score} is supplied, the CMP distribution is right-truncated to
+\eqn{\{0, 1, \dots, M\}} with \eqn{M = \text{max\_score}}, so no probability
+mass is assigned to impossible scores.
 }
 
 \section{Name collision}{
 
-\pkg{COMPoissonReg} also exports functions named \code{dcmp}, \code{pcmp}, \code{qcmp}
-and \code{rcmp}, but with the arguments \code{(lambda, nu)}. If both packages are
-attached, the one attached last masks the other and calls such as
-\code{dcmp(x, 8, 1)} are silently interpreted with a different parameterization. Use
-the explicit \code{cNORM::dcmp()} or \code{COMPoissonReg::dcmp()} in this case.
+\pkg{COMPoissonReg} also exports \code{dcmp}, \code{pcmp}, \code{qcmp}, and
+\code{rcmp} using \code{(lambda, nu)}. Use \code{cNORM::dcmp()} explicitly if
+both packages are attached.
 }
 
 \examples{
 \dontrun{
-# Basic usage
 model <- cnorm.cmp(age = speed$age, score = speed$fluency)
-
-# Constant but estimated dispersion
-model0 <- cnorm.cmp(speed$age, speed$fluency, mu_degree = 3, nu_degree = 0)
-
-# Poisson regression (dispersion fixed to 1)
-model_pois <- cnorm.cmp(speed$age, speed$fluency, nu_degree = NULL, nu = 1)
-
-# Right-truncated at the number of items on the sheet
-model_t <- cnorm.cmp(speed$age, speed$fluency, max_score = 80)
-
 summary(model, age = speed$age, score = speed$fluency)
 AIC(model); BIC(model)
 normTable.cmp(model, ages = c(8, 9), start = 0, end = 80)
@@ -211,21 +111,22 @@ normTable.cmp(model, ages = c(8, 9), start = 0, end = 80)
 }
 \references{
 Conway, R. W., & Maxwell, W. L. (1962). A queuing model with state dependent service rates.
-*Journal of Industrial Engineering*, 12, 132-136.
+\emph{Journal of Industrial Engineering}, 12, 132-136.
 
 Shmueli, G., Minka, T. P., Kadane, J. B., Borle, S., & Boatwright, P. (2005). A useful
 distribution for fitting discrete data: revival of the Conway-Maxwell-Poisson distribution.
-*Journal of the Royal Statistical Society C*, 54(1), 127-142.
+\emph{Journal of the Royal Statistical Society C}, 54(1), 127-142.
 
 Sellers, K. F., & Shmueli, G. (2010). A flexible regression model for count data.
-*The Annals of Applied Statistics*, 4(2), 943-961.
+\emph{The Annals of Applied Statistics}, 4(2), 943-961.
 
 Huang, A. (2017). Mean-parametrized Conway-Maxwell-Poisson regression models for dispersed
-counts. *Statistical Modelling*, 17(6), 359-380.
+counts. \emph{Statistical Modelling}, 17(6), 359-380.
 }
 \seealso{
-\code{\link{cnorm.shash}}, \code{\link{autoselect.cmp}},
-  \code{\link{normTable.cmp}}, \code{\link{dcmp}}, \code{\link{predictMoments}}
+\code{\link{cnorm}}, \code{\link{cnorm.shash}},
+  \code{\link{autoselect.cmp}}, \code{\link{normTable.cmp}},
+  \code{\link{dcmp}}, \code{\link{predictMoments}}
 }
 \author{
 Wolfgang Lenhard

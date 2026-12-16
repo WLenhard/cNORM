@@ -7,45 +7,15 @@
 \method{summary}{cnormNormal}(object, ...)
 }
 \arguments{
-\item{object}{An object of class "cnormNormal", typically the result of a call to
-\code{\link{cnorm.normal}}.}
+\item{object}{An object of class \code{"cnormNormal"}.}
 
-\item{...}{Additional arguments passed to the summary method:
-\itemize{
-   \item age An optional numeric vector of age values corresponding to the raw scores.
-     If provided along with \code{score}, additional fit statistics (R-squared, RMSE, bias)
-     will be calculated.
-   \item score An optional numeric vector of raw scores. Must be provided if \code{age} is given.
-   \item weights An optional numeric vector of weights for each observation.
- }}
+\item{...}{Optional \code{age}, \code{score}, \code{weights} for manifest fit metrics.}
 }
 \value{
-Invisibly returns a list containing detailed diagnostic information about the model.
-  The function primarily produces printed output summarizing the model.
+Invisibly returns the diagnostics list.
 }
 \description{
-This function provides a summary of a fitted Normal continuous norming model,
-including model fit statistics, convergence information, and parameter estimates.
-}
-\details{
-The summary includes:
-\itemize{
-  \item Basic model information (polynomial degrees, number of observations, number of parameters)
-  \item Model fit statistics (log-likelihood, AIC, BIC)
-  \item R-squared, RMSE, and bias (if age and raw scores are provided)
-  \item Convergence information
-  \item Parameter estimates with standard errors, z-values, and p-values
-}
-}
-\examples{
-\dontrun{
-model <- cnorm.normal(children$age, children$score)
-summary(model)
-
-# Including R-squared, RMSE, and bias in the summary:
-summary(model, age = children$age, score = children$score)
-}
-
+Summarize a Normal Continuous Norming Model
 }
 \seealso{
 \code{\link{cnorm.normal}}, \code{\link{diagnostics.normal}}

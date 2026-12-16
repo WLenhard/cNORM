@@ -1,22 +1,19 @@
 # Imports from base packages
+importFrom(graphics, plot)
 importFrom(grDevices, rainbow, dev.off)
 importFrom(stats,
-           mad, model.matrix, terms, setNames, qbeta, optim, pf, xtabs,
-           as.formula, summary.lm, pbeta, approx, poly, na.omit,
-           complete.cases, predict, predict.lm, t.test, formula, ave,
-           aggregate, median, sd, qnorm, rnorm, dnorm, pnorm, lm, .lm.fit,
-           runif, optimize, cor, quantile, coef)
-importFrom(utils, menu, head, tail)
+           mad, model.frame, model.matrix, model.response, reformulate, terms,
+           setNames, qbeta, optim, pf, xtabs, as.formula, summary.lm, pbeta,
+           approx, poly, na.omit, na.pass, complete.cases, predict, predict.lm,
+           t.test, formula, ave, aggregate, median, sd, qnorm, rnorm, dnorm,
+           pnorm, lm, .lm.fit, runif, optimize, cor, quantile, coef, vcov,
+           logLik, nobs, fitted, residuals)
+importFrom(utils, menu, head, tail, flush.console)
 
-importFrom(parallel, clusterCall)
-importFrom(parallel, clusterExport)
-importFrom(parallel, detectCores)
-importFrom(parallel, makeCluster)
-importFrom(parallel, parLapply)
-importFrom(parallel, stopCluster)
-importFrom(utils, flush.console)
+importFrom(parallel, clusterCall, clusterExport, detectCores, makeCluster,
+           parLapply, parLapplyLB, stopCluster)
 
-# Imports from suggested packages (with checks in code)
+# Imports from imported packages
 importFrom(leaps, regsubsets)
 
 # Imports from ggplot2
@@ -33,116 +30,154 @@ importFrom(ggplot2,
 
 # Exported functions
 export(
+  autoselect.betabinomial,
   autoselect.cmp,
   autoselect.normal,
+  autoselect.shash,
+  bestModel,
+  betaCoefficients,
+  buildCnormObject,
+  checkConsistency,
+  cNORM.GUI,
+  cNORM.GUI2,
+  cnorm,
+  cnorm.betabinomial,
   cnorm.cmp,
+  cnorm.cv,
   cnorm.normal,
+  cnorm.shash,
+  compare,
+  computePowers,
+  computeWeights,
   dcmp,
+  derivationTable,
+  derive,
   diagnostics,
+  diagnostics.betabinomial,
   diagnostics.cmp,
-  normTable.cmp,
   diagnostics.normal,
+  diagnostics.shash,
+  dshash,
+  getGroups,
+  getNormCurve,
+  getNormScoreSE,
+  modelSummary,
+  normTable,
+  normTable.betabinomial,
+  normTable.cmp,
   normTable.normal,
-  qcmp,
-  rcmp,
+  normTable.shash,
   pcmp,
-    autoselect.betabinomial,
-    autoselect.shash,
-    bestModel,
-    betaCoefficients,
-    buildCnormObject,
-    checkConsistency,
-    cNORM.GUI,
-    cNORM.GUI2,
-    cnorm,
-    cnorm.betabinomial,
-    cnorm.cv,
-    cnorm.shash,
-    compare,
-    computePowers,
-    computeWeights,
-    derivationTable,
-    derive,
-    diagnostics.betabinomial,
-    diagnostics.shash,
-    dshash,
-    getGroups,
-    getNormCurve,
-    getNormScoreSE,
-    modelSummary,
-    normTable,
-    normTable.betabinomial,
-    normTable.shash,
-    plotCnorm,
-    plotDensity,
-    plotDerivative,
-    plotNorm,
-    plotNormCurves,
-    plotPercentiles,
-    plotPercentileSeries,
-    plotRaw,
-    plotSubset,
-    predictMoments,
-    predictNorm,
-    predictRaw,
-    prepareData,
-    printSubset,
-    pshash,
-    qshash,
-    rangeCheck,
-    rankByGroup,
-    rankBySlidingWindow,
-    rawTable,
-    regressionFunction,
-    rshash,
-    simulateRasch,
-    standardize,
-    taylorSwift,
-    weightedAverageModel,
-    weighted.quantile,
-    weighted.quantile.harrell.davis,
-    weighted.quantile.inflation,
-    weighted.quantile.type7,
-    weighted.rank
+  plotCnorm,
+  plotDensity,
+  plotDerivative,
+  plotNorm,
+  plotNormCurves,
+  plotPercentiles,
+  plotPercentileSeries,
+  plotRaw,
+  plotSubset,
+  predictMoments,
+  predictNorm,
+  predictRaw,
+  prepareData,
+  printSubset,
+  pshash,
+  qcmp,
+  qshash,
+  rangeCheck,
+  rankByGroup,
+  rankBySlidingWindow,
+  rawTable,
+  rcmp,
+  regressionFunction,
+  rshash,
+  simulateRasch,
+  standardize,
+  taylorSwift,
+  weightedAverageModel,
+  weighted.quantile,
+  weighted.quantile.harrell.davis,
+  weighted.quantile.inflation,
+  weighted.quantile.type7,
+  weighted.rank
 )
 
-# S3 methods for cnorm class
+# S3 methods for cnorm class (Taylor polynomials)
 S3method(plot, cnorm)
 S3method(print, cnorm)
 S3method(summary, cnorm)
+S3method(predict, cnorm)
+S3method(coef, cnorm)
+S3method(vcov, cnorm)
+S3method(logLik, cnorm)
+S3method(nobs, cnorm)
+S3method(fitted, cnorm)
+S3method(residuals, cnorm)
 S3method(predictMoments, cnorm)
 S3method(predictMoments, default)
 
-# S3 methods for cnormBetaBinomial class
+# S3 methods for cnormBetaBinomial class (mode 1)
 S3method(plot, cnormBetaBinomial)
 S3method(predict, cnormBetaBinomial)
+S3method(print, cnormBetaBinomial)
 S3method(summary, cnormBetaBinomial)
+S3method(coef, cnormBetaBinomial)
+S3method(vcov, cnormBetaBinomial)
+S3method(logLik, cnormBetaBinomial)
+S3method(nobs, cnormBetaBinomial)
+S3method(fitted, cnormBetaBinomial)
+S3method(residuals, cnormBetaBinomial)
 S3method(predictMoments, cnormBetaBinomial)
 
-# S3 methods for cnormBetaBinomial2 class
+# S3 methods for cnormBetaBinomial2 class (mode 2)
 S3method(plot, cnormBetaBinomial2)
 S3method(predict, cnormBetaBinomial2)
+S3method(print, cnormBetaBinomial2)
 S3method(summary, cnormBetaBinomial2)
+S3method(coef, cnormBetaBinomial2)
+S3method(vcov, cnormBetaBinomial2)
+S3method(logLik, cnormBetaBinomial2)
+S3method(nobs, cnormBetaBinomial2)
+S3method(fitted, cnormBetaBinomial2)
+S3method(residuals, cnormBetaBinomial2)
 S3method(predictMoments, cnormBetaBinomial2)
 
 # S3 methods for cnormShash class
 S3method(plot, cnormShash)
 S3method(predict, cnormShash)
+S3method(print, cnormShash)
 S3method(summary, cnormShash)
+S3method(coef, cnormShash)
+S3method(vcov, cnormShash)
+S3method(logLik, cnormShash)
+S3method(nobs, cnormShash)
+S3method(fitted, cnormShash)
+S3method(residuals, cnormShash)
 S3method(predictMoments, cnormShash)
 
 # S3 methods for cnormNormal class
 S3method(plot, cnormNormal)
 S3method(predict, cnormNormal)
+S3method(print, cnormNormal)
 S3method(summary, cnormNormal)
+S3method(coef, cnormNormal)
+S3method(vcov, cnormNormal)
+S3method(logLik, cnormNormal)
+S3method(nobs, cnormNormal)
+S3method(fitted, cnormNormal)
+S3method(residuals, cnormNormal)
 S3method(predictMoments, cnormNormal)
 
-# S3 methods for cmp class
-S3method(print,cnormCMP)
-S3method(summary,cnormCMP)
-S3method(plot,cnormCMP)
-S3method(logLik,cnormCMP)
-S3method(residuals,cnormCMP)
+# S3 methods for cnormCMP class
+S3method(print, cnormCMP)
+S3method(summary, cnormCMP)
+S3method(plot, cnormCMP)
+S3method(predict, cnormCMP)
+S3method(coef, cnormCMP)
+S3method(vcov, cnormCMP)
+S3method(logLik, cnormCMP)
+S3method(nobs, cnormCMP)
+S3method(fitted, cnormCMP)
+S3method(residuals, cnormCMP)
 S3method(predictMoments, cnormCMP)
-S3method(predict,cnormCMP)
-

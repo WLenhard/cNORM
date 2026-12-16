@@ -7,15 +7,23 @@
 normTable(A, model, ...)
 }
 \arguments{
-\item{A}{Age / grouping value(s)}
+\item{A}{Age / grouping value(s), or a fitted model object (if using model-first order).}
 
-\item{model}{A cnorm, cnormModel, cnormBetaBinomial, cnormShash or cnormCMP object}
+\item{model}{A fitted model object, or age / grouping value(s) (if \code{A} is the model).}
 
-\item{...}{Further arguments passed to the specific implementation}
+\item{...}{Further arguments passed to the family-specific implementation.}
+}
+\value{
+A data frame (single age for Taylor models) or a named list of data frames
+  (one per age).
 }
 \description{
-Convenience function that selects the appropriate implementation based on
-the class of \code{model}.
+Convenience dispatcher that generates norm tables for any fitted cNORM model
+(\code{cnorm}, \code{cnormModel}, \code{cnormBetaBinomial},
+\code{cnormBetaBinomial2}, \code{cnormShash}, \code{cnormCMP}, or
+\code{cnormNormal}). Accepts either the classical argument order
+\code{normTable(A, model, ...)} or the model-first order
+\code{normTable(model, A, ...)}.
 }
 \seealso{
 Other model:

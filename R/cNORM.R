@@ -1,27 +1,25 @@
 #' cNORM: Continuous Norming
 #'
-#' The package provides methods for generating regression based continuous standard
-#' scores, as f. e. for psychometric test development, biometrics (e. g. physiological
-#' growth curves), and screenings in the medical domain. It includes a distribution free approach
-#' on the basis of Taylor polynomials and parametric modelling with beta binomial distributions.
-#' Both approaches can generate robust norm data models and alleviate the computation of norm scores
-#' and norm tables.
+#' The package provides methods for generating regression-based continuous standard
+#' scores, e.g., for psychometric test development, biometrics (such as physiological
+#' growth curves), and screenings in the medical domain. It includes a distribution-free
+#' approach based on Taylor polynomials as well as parametric modeling with
+#' beta-binomial, Conway-Maxwell-Poisson (CMP), Poisson, Normal (Gaussian), and
+#' Sinh-Arcsinh (SHASH) distributions. All approaches can be accessed through the
+#' unified \code{\link{cnorm}} interface using formula notation (\code{raw ~ age}).
 #'
 #' Conventional methods for producing test norm score tables are often plagued with
 #' "jumps" or "gaps" (i.e., discontinuities) in norm tables and low confidence for
-#' assessing extreme scores.  The continuous norming method introduced by A. Lenhard et
+#' assessing extreme scores. The continuous norming method introduced by A. Lenhard et
 #' al. (2016, <doi:10.1177/1073191116656437>; 2019, <doi:10.1371/journal.pone.0222279>)
 #' addresses these problems and also has the added advantage of not requiring assumptions
 #' about the distribution of the raw data: The norm scores are established from raw data
-#' by modeling the latter ones as a function  of both percentile scores and an explanatory
+#' by modeling the latter as a function of both percentile scores and an explanatory
 #' variable (e.g., age). The method minimizes bias arising from sampling and measurement
-#' error, while handling marked deviations from normality - such as are commonplace in
-#' clinical samples. For pre-requisites and use cases of the beta binomial modelling, please
-#' consult the vignette 'Beta Binomial'.
+#' error, while handling marked deviations from normality — such as are commonplace in
+#' clinical samples.
 #'
-#' Conducting the analysis consists of four steps and cNORM offers all according functions
-#' for preparing data, conducting the  regression, selecting the best model and generating
-#' norm tables (according functions in brackets):
+#' Conducting distribution-free analysis consists of four steps (functions in brackets):
 #' \enumerate{
 #'   \item Data preparation (\code{\link{rankByGroup}}, \code{\link{rankBySlidingWindow}},
 #'   \code{\link{computePowers}})
@@ -29,21 +27,18 @@
 #'   \code{\link{printSubset}}, \code{\link{plotSubset}}, \code{\link{regressionFunction}},
 #'   \code{\link{derive}})
 #'   \item Validating the model (\code{\link{checkConsistency}}, \code{\link{plotPercentiles}},
-#'   \code{\link{plotPercentileSeries}}, \code{\link{plotRaw}}, \code{\link{plotNorm}}, \code{\link{derivationTable}},
-#'   \code{\link{plotDerivative}})
+#'   \code{\link{plotPercentileSeries}}, \code{\link{plotRaw}}, \code{\link{plotNorm}},
+#'   \code{\link{derivationTable}}, \code{\link{plotDerivative}})
 #'   \item Generating norm tables and predicting scores (\code{\link{predictNorm}},
 #'   \code{\link{predictRaw}}, \code{\link{normTable}}, \code{\link{getNormCurve}},
 #'   \code{\link{plotNormCurves}})
 #' }
 #'
-#' The function \link{cnorm}
-#' For an easy start, you can use the graphical user interface by typing \code{cNORM.GUI()} on the console.
-#' Example datasets with large cohorts are available for demonstration purposes ('elfe',
-#' 'ppvt', and 'CDC' sample data from the references). Use
-#' \code{model <- cnorm(raw = elfe$raw, group = elfe$group)} to get a first impression.
-#' Use  \code{vignette(cNORM-Demo)} for a walk through on
-#' conducting  the modeling and \url{https://www.psychometrica.de/cNorm_en.html} for a
-#' comprehensive tutorial.
+#' For an easy start, you can use the graphical user interface by typing
+#' \code{cNORM.GUI()} or \code{cNORM.GUI2()} on the console.
+#' Example datasets with large cohorts are available for demonstration purposes
+#' (\code{elfe}, \code{ppvt}, \code{speed}, and \code{CDC}). Use
+#' \code{model <- cnorm(raw ~ group, data = elfe)} to get a first impression.
 #'
 #' @references
 #' \enumerate{
@@ -52,54 +47,44 @@
 #'   datasets and related documentation. U.S. Department of Health and Human Services
 #'   (original source not available anymore).
 #'   \item Gary, S., Lenhard, W., Lenhard, A., & Herzberg, D. (2023). A tutorial on automatic post-stratification and weighting in conventional and regression-based norming of psychometric tests. Behavior Research Methods. https://doi.org/10.3758/s13428-023-02207-0
-#'   \item Gary, S., Lenhard, A., Lenhard, W., & Herzberg, D. S. (2023). Reducing the Bias of Norm Scores in Non-Representative Samples: Weighting as an Adjunct to Continuous Norming Methods. Assessment, 30(8), 2491–2509. https://doi.org/10.1177/10731911231153832
+#'   \item Gary, S., Lenhard, A., Lenhard, W., & Herzberg, D. S. (2023). Reducing the Bias of Norm Scores in Non-Representative Samples: Weighting as an Adjunct to Continuous Norming Methods. Assessment, 30(8), 2491-2509. https://doi.org/10.1177/10731911231153832
 #'   \item Lenhard, W., & Lenhard, A. (2021). Improvement of Norm Score Quality via Regression-Based
-#'   Continuous Norming. Educational and Psychological Measurement, 81(2), 229–261.
+#'   Continuous Norming. Educational and Psychological Measurement, 81(2), 229-261.
 #'   doi: 10.1177/0013164420928457
 #'   \item Lenhard, A., Lenhard, W., Gary, S. (2019). Continuous norming of psychometric tests:
 #'   A simulation study of parametric and semi-parametric approaches.
-#'   PLoS ONE, 14(9),  e0222279. doi: 10.1371/journal.pone.0222279
+#'   PLoS ONE, 14(9), e0222279. doi: 10.1371/journal.pone.0222279
 #'   \item Lenhard, A., Lenhard, W., Suggate, S. & Segerer, R. (2016). A continuous solution to
-#'   the norming problem. Assessment, Online first, 1-14. doi: 10.1177/1073191116656437
+#'   the norming problem. Assessment, 25(1), 112-125. doi: 10.1177/1073191116656437
 #'   \item Lenhard, A., Lenhard, W., Segerer, R. & Suggate, S. (2015). Peabody Picture Vocabulary
 #'   Test - Revision IV (German Adaption). Frankfurt a. M.: Pearson Assessment.
 #'   \item Lenhard, W. & Schneider, W. (2006). ELFE 1-6 - Ein Leseverstaendnistest fuer Erst- bis
-#'   Sechstklässler. Goettingen: Hogrefe.
+#'   Sechstklaessler. Goettingen: Hogrefe.
 #' }
 #' @author Wolfgang Lenhard, Alexandra Lenhard and Sebastian Gary
 #' @keywords Psychometrics Biometrics Test Development Regression Based Norming
-#' @docType PACKAGE
-#' @name cNORM
-#' @seealso cNORM.GUI
+#' @seealso \code{\link{cnorm}}, \code{\link{cNORM.GUI}}, \code{\link{cNORM.GUI2}}
 #' @examples
 #' \dontrun{
-#' # Model internal 'elfe' dataset with the default k = 4 regression on T scores
-#' results <- cnorm(raw = elfe$raw, group = elfe$group)
+#' # Distribution-free model via formula notation
+#' results <- cnorm(raw ~ group, data = elfe)
 #'
-#' # Show model fit of models with progressing number of predictors
+#' # Parametric models via the unified family parameter
+#' m_bb   <- cnorm(raw ~ group, data = elfe, family = "betabinomial", n = 28)
+#' m_sh   <- cnorm(raw ~ age, data = ppvt, family = "shash", mu_degree = 3)
+#' m_cmp  <- cnorm(fluency ~ age, data = speed, family = "cmp", max_score = 75)
+#' m_pois <- cnorm(fluency ~ age, data = speed, family = "poisson", max_score = 75)
+#' m_norm <- cnorm(raw ~ age, data = ppvt, family = "normal")
+#'
+#' # Show model fit and plot percentiles
 #' print(results)
 #' plot(results, "subset")
-#'
-#' # Plot manifest and predicted values, plot series of percentile charts
-#' plot(results, "raw")
-#' plot(results, "series", start = 3, end = 9)
-#'
-#'
-#' # Additional tests: Check model assumptions
 #' checkConsistency(results)
-#' plot(results, "derivative")
 #'
-#' # Generate norm tables; predict values, here: grade 3.75 from T score 25
-#' # to 75 and within the raw value range of this specific test (0 to 28)
-#' normTable <- normTable(3.75, results, minNorm=25, maxNorm=75, step=0.5)
-#' rawTable <- rawTable(3.75, results, minRaw = 0, maxRaw = 28, minNorm=25,
-#'                      maxNorm=75)
-#'
-#' # Predict a specific norm score
-#' score <- predictNorm(raw = 21, A = 3.75,
-#'                           model = results, minNorm=25, maxNorm=75)
+#' # Generate norm tables
+#' normTable(3.75, results, minNorm = 25, maxNorm = 75, step = 0.5)
 #' }
-NULL
+"_PACKAGE"
 
 
 #' Launcher for the graphical user interface of cNORM for distribution free
@@ -122,7 +107,6 @@ cNORM.GUI <- function(launch.browser = TRUE) {
                    "markdown",
                    "rmarkdown")
 
-  # Check which packages are missing
   missing <- packageList[!sapply(packageList, requireNamespace, quietly = TRUE)]
 
   if (length(missing) > 0) {
@@ -152,7 +136,6 @@ cNORM.GUI <- function(launch.browser = TRUE) {
 #' }
 #' @export
 cNORM.GUI2 <- function(launch.browser = TRUE) {
-  # Required packages for the parametric modeling GUI
   packageList <- c("shiny",
                    "shinycssloaders",
                    "DT",
@@ -161,20 +144,18 @@ cNORM.GUI2 <- function(launch.browser = TRUE) {
                    "readxl",
                    "haven")
 
-  # Check which packages are missing
   missing <- packageList[!sapply(packageList, requireNamespace, quietly = TRUE)]
 
   if (length(missing) > 0) {
     cat("Additional packages are needed to start the parametric modeling interface:\n")
     cat(paste("-", missing, collapse = "\n"), "\n")
-    cat("\nWould you like to install them now?\n")
+    cat("\nWould you like to try to install them now?\n")
     installChoice <- utils::menu(c("Yes", "No"))
 
     if (installChoice == 1) {
       cat("\nInstalling packages...\n")
       utils::install.packages(missing)
 
-      # Verify installation succeeded
       still_missing <- missing[!sapply(missing, requireNamespace, quietly = TRUE)]
       if (length(still_missing) > 0) {
         stop(
@@ -189,7 +170,6 @@ cNORM.GUI2 <- function(launch.browser = TRUE) {
     }
   }
 
-  # Locate the app directory
   appDir <- system.file("shiny", "app2", package = "cNORM")
 
   if (appDir == "") {
@@ -197,72 +177,327 @@ cNORM.GUI2 <- function(launch.browser = TRUE) {
          call. = FALSE)
   }
 
-  # Launch the app
   message("Launching cNORM Parametric Modeling GUI...")
   shiny::runApp(appDir, display.mode = "normal", launch.browser = launch.browser)
 }
 
+
+# ---------------------------------------------------------------------------
+# Internal helpers for unified cnorm() interface
+# ---------------------------------------------------------------------------
+
+#' Resolve and normalize a cnorm family specification
+#' @noRd
+.resolve_cnorm_family <- function(family) {
+  if (missing(family) || is.null(family)) {
+    return("poly")
+  }
+  if (!is.character(family) || length(family) == 0L) {
+    stop("'family' must be a character string naming a supported model family.",
+         call. = FALSE)
+  }
+  # Handle default vector c("poly", "taylor", ...) when passed unmodified
+  f <- tolower(trimws(family[1L]))
+  aliases <- c(
+    poly         = "poly",
+    polynomial   = "poly",
+    taylor       = "poly",
+    betabinomial = "betabinomial",
+    `beta-binomial` = "betabinomial",
+    bb           = "betabinomial",
+    normal       = "normal",
+    gaussian     = "normal",
+    cmp          = "cmp",
+    compoisson   = "cmp",
+    poisson      = "poisson",
+    shash        = "shash",
+    sinharcsinh  = "shash"
+  )
+  if (!(f %in% names(aliases))) {
+    stop(
+      "Unknown family '", family[1L], "'. Supported families are: ",
+      "'poly' (or 'taylor'), 'betabinomial', 'normal', 'cmp', 'poisson', and 'shash'.",
+      call. = FALSE
+    )
+  }
+  unname(aliases[f])
+}
+
+#' Parse a cnorm formula (raw ~ age or raw ~ 1) and optional weights
+#' @noRd
+.parse_cnorm_formula <- function(formula, data = NULL, weights_expr = NULL, env = parent.frame()) {
+  if (!is.null(data) && !is.data.frame(data)) {
+    data <- as.data.frame(data)
+  }
+
+  tt <- stats::terms(formula, data = data)
+  if (attr(tt, "response") == 0L) {
+    stop("Formula must have a response variable on the left-hand side (e.g., raw ~ age).",
+         call. = FALSE)
+  }
+
+  term_labels <- attr(tt, "term.labels")
+  if (length(term_labels) > 1L) {
+    stop(
+      "cNORM formulas currently support at most one explanatory variable on the ",
+      "right-hand side (e.g., raw ~ age or raw ~ 1). Found: ",
+      paste(term_labels, collapse = ", "), ".",
+      call. = FALSE
+    )
+  }
+
+  mf <- stats::model.frame(formula, data = data, na.action = stats::na.pass)
+  y <- stats::model.response(mf)
+  if (!is.numeric(y)) {
+    stop("Response variable '", colnames(mf)[1L], "' must be numeric.", call. = FALSE)
+  }
+
+  has_predictor <- length(term_labels) == 1L
+  if (has_predictor) {
+    x <- mf[[2L]]
+    if (!is.numeric(x)) {
+      stop("Explanatory variable '", colnames(mf)[2L], "' must be numeric.", call. = FALSE)
+    }
+    pred_name <- colnames(mf)[2L]
+  } else {
+    x <- NULL
+    pred_name <- NULL
+  }
+
+  # Evaluate weights in data (like lm/glm), falling back to caller env,
+  # and also accepting a column-name string for legacy cNORM consistency.
+  w <- NULL
+  if (!is.null(weights_expr)) {
+    w <- if (!is.null(data)) {
+      eval(weights_expr, envir = data, enclos = env)
+    } else {
+      eval(weights_expr, envir = env)
+    }
+    if (is.character(w) && length(w) == 1L) {
+      if (!is.null(data) && w %in% colnames(data)) {
+        w <- data[[w]]
+      } else {
+        stop("Weight column '", w, "' not found in 'data'.", call. = FALSE)
+      }
+    }
+  }
+
+  list(
+    y = as.numeric(y),
+    x = if (is.null(x)) NULL else as.numeric(x),
+    weights = w,
+    has_predictor = has_predictor,
+    var_names = list(response = colnames(mf)[1L], predictor = pred_name)
+  )
+}
+
+#' Validate and map family-specific ... arguments before dispatching
+#' @noRd
+.dispatch_parametric <- function(family, fn, age, score, weights, scale,
+                                 descend, plot, autoselect, dots) {
+  if (is.null(age)) {
+    stop(
+      "Family '", family, "' requires an explanatory variable (e.g., raw ~ age). ",
+      "For single-group conventional norming (raw ~ 1), use family = 'poly'.",
+      call. = FALSE
+    )
+  }
+
+  allowed <- names(formals(fn))
+  if (isTRUE(descend) && !("descend" %in% allowed)) {
+    stop(
+      "'descend = TRUE' is not yet supported for family = '", family, "'.",
+      call. = FALSE
+    )
+  }
+
+  # Normalize convenient cross-family aliases
+  if (family == "betabinomial") {
+    if ("max_score" %in% names(dots) && !("n" %in% names(dots))) {
+      dots$n <- dots$max_score
+      dots$max_score <- NULL
+    }
+    if (!autoselect) {
+      if ("alpha_degree" %in% names(dots) && !("alpha" %in% names(dots))) {
+        dots$alpha <- dots$alpha_degree
+        dots$alpha_degree <- NULL
+      }
+      if ("beta_degree" %in% names(dots) && !("beta" %in% names(dots))) {
+        dots$beta <- dots$beta_degree
+        dots$beta_degree <- NULL
+      }
+    }
+  } else if (family %in% c("cmp", "poisson")) {
+    if ("n" %in% names(dots) && !("max_score" %in% names(dots))) {
+      dots$max_score <- dots$n
+      dots$n <- NULL
+    }
+  }
+
+  # Enforce fixed nu = 1 for family = "poisson"
+  if (family == "poisson") {
+    if (!autoselect) {
+      if ("nu_degree" %in% names(dots) && !is.null(dots$nu_degree)) {
+        stop("For family = 'poisson', 'nu_degree' is fixed to NULL (nu = 1). ",
+             "Use family = 'cmp' to model dispersion.", call. = FALSE)
+      }
+      if ("nu" %in% names(dots) && !isTRUE(all.equal(dots$nu, 1))) {
+        stop("For family = 'poisson', 'nu' is fixed to 1. ",
+             "Use family = 'cmp' for non-Poisson dispersion.", call. = FALSE)
+      }
+      dots$nu_degree <- NULL
+      dots$nu <- 1
+    } else {
+      if (any(c("min_nu", "max_nu", "nu") %in% names(dots))) {
+        stop("For family = 'poisson' with autoselect = TRUE, dispersion is fixed at nu = 1. ",
+             "Use family = 'cmp' to select dispersion degrees.", call. = FALSE)
+      }
+      dots$min_nu <- -1L
+      dots$max_nu <- -1L
+      dots$nu <- 1
+    }
+  }
+
+  # Validate all remaining ... argument names against target backend formals
+  allowed <- names(formals(fn))
+  if (length(dots) > 0L) {
+    nms <- names(dots)
+    if (is.null(nms) || any(!nzchar(nms))) {
+      stop("All family-specific arguments passed via '...' must be named.", call. = FALSE)
+    }
+    unknown <- setdiff(nms, allowed)
+    if (length(unknown) > 0L) {
+      valid_extra <- setdiff(allowed, c("age", "score", "weights", "scale", "plot"))
+      stop(
+        "Unused argument(s) for family = '", family, "'",
+        if (autoselect) " (autoselect = TRUE)" else "", ": ",
+        paste(unknown, collapse = ", "), ".\n",
+        "Valid family-specific arguments: ", paste(valid_extra, collapse = ", "), ".",
+        call. = FALSE
+      )
+    }
+  }
+
+  call_args <- c(
+    list(age = age, score = score, weights = weights, scale = scale, plot = plot),
+    if ("descend" %in% allowed) list(descend = descend) else list(),
+    dots
+  )
+  # Special case: ensure NULL entries (like nu_degree = NULL for poisson) survive
+  if (family == "poisson" && !autoselect) {
+    call_args["nu_degree"] <- list(NULL)
+  }
+
+  do.call(fn, call_args)
+}
+
+
 #' Continuous Norming
 #'
-#' Conducts continuous norming in one step and returns an object including ranked
-#' raw data and the continuous norming model. Please consult the function
-#' description of 'rankByGroup', 'rankBySlidingWindow' and 'bestModel' for specifics
-#' of the steps in the data preparation and modeling process. In addition to the
-#' raw scores, either provide
-#' \itemize{
-#'  \item{a numeric vector for the grouping information (group)}
-#'  \item{a numeric age vector and the width of the sliding window (age, width)}
-#' }
-#' for the ranking of the raw scores. You can
-#' adjust the grade of smoothing of the regression model by setting the k and terms
-#' parameter. In general, increasing k to more than 4 and the number of terms lead
-#' to a higher fit, while lower values lead to more smoothing. The power parameter
-#' for the age trajectory can be specified independently by 't'. If both parameters
-#' are missing, cnorm uses k = 5 and t = 3 by default.
+#' Unified entry point for continuous and conventional test norming. Supports both
+#' distribution-free Taylor polynomial modeling (\code{family = "poly"}, default) and
+#' parametric distributional modeling (\code{"betabinomial"}, \code{"normal"},
+#' \code{"cmp"}, \code{"poisson"}, and \code{"shash"}) using standard R formula
+#' notation (\code{raw ~ age} or \code{raw ~ group}), while remaining fully
+#' backwards compatible with the classical vector interface
+#' (\code{cnorm(raw = ..., group = ...)} or \code{cnorm(raw = ..., age = ..., width = ...)}).
 #'
-#' @param raw Numeric vector of raw scores
-#' @param group Numeric vector of grouping variable, e.g. grade. If no group
-#'   or age variable is provided, conventional norming is applied.
-#' @param age Numeric vector with chronological age. If used without `group`,
-#'   please additionally specify `width`.
-#' @param width Size of the sliding window in case an age vector is used.
-#' @param scale Type of norm scale, either "T" (default), "IQ", "z" or
-#'   "percentile" (= no transformation); a numeric vector with mean and SD can
-#'   also be provided, e.g. `c(10, 3)` for Wechsler scale index points.
-#' @param method Ranking method in case of ties; an integer index from 1
-#'   (Blom 1958) through 7 (Yu & Huang 2001). Default is 4 (Rankit).
-#' @param descend If TRUE, inverts the ranking order so that higher raw scores
-#'   receive lower norm scores (e.g. for error scores).
-#' @param weights Optional numeric vector of case weights for post-stratification.
-#' @param terms If > 0, fix the model to this number of terms.
-#' @param R2 Stopping criterion (adjusted R-squared) for model selection.
-#' @param k Power degree for the location dimension (max 6).
-#' @param t Power degree for the age dimension (max 6).
-#' @param plot If TRUE (default), display percentile plot and report. Setting
-#'        it to FALSE as well deactivates potential user interactions.
-#' @param extensive If TRUE (default), screen models for monotonic consistency.
-#' @param averaging If TRUE (default FALSE), apply BIC-weighted model averaging
-#'   across the consistency-screened candidate models instead of selecting a
-#'   single model. Requires \code{extensive = TRUE} and age-based norming.
-#' @param minDip Tolerance for monotonicity check. Allow small violations
-#'   (default: .01 or 1% of the raw score range). Decrease e. g. to 1e-6
-#'   for strict checking.
-#' @return cnorm object including the ranked raw data and the regression model.
-#' @seealso rankByGroup, rankBySlidingWindow, computePowers, bestModel
+#' @param formula Optional model formula of the form \code{raw ~ age} (continuous
+#'   norming) or \code{raw ~ 1} (conventional single-group norming, \code{family = "poly"}
+#'   only). For backwards compatibility, passing a numeric vector as the first
+#'   positional argument is still interpreted as \code{raw} (and a numeric second
+#'   positional argument as \code{group}).
+#' @param data Optional data frame containing the variables referenced in \code{formula}
+#'   (and optionally \code{weights}).
+#' @param family Modeling family:
+#'   \itemize{
+#'     \item \code{"poly"} (or \code{"taylor"}, default): Distribution-free Taylor
+#'       polynomials (\code{\link{bestModel}}).
+#'     \item \code{"betabinomial"} (or \code{"bb"}): Parametric beta-binomial
+#'       regression for bounded accuracy/item-count scores (\code{\link{cnorm.betabinomial}}).
+#'     \item \code{"normal"} (or \code{"gaussian"}): Parametric Normal regression
+#'       with polynomial mean and log-SD (\code{\link{cnorm.normal}}).
+#'     \item \code{"cmp"}: Conway-Maxwell-Poisson regression for count/speeded test
+#'       scores with over-, equi-, or under-dispersion (\code{\link{cnorm.cmp}}).
+#'     \item \code{"poisson"}: Poisson regression (equi-dispersed special case of CMP
+#'       with \code{nu = 1} fixed; supports \code{max_score} right-truncation).
+#'     \item \code{"shash"}: Sinh-Arcsinh four-parameter regression for skewed and
+#'       heavy-/light-tailed continuous scores (\code{\link{cnorm.shash}}).
+#'   }
+#' @param weights Optional numeric vector of case weights (or unquoted/quoted column
+#'   name inside \code{data} when using \code{formula}) for post-stratification.
+#' @param scale Type of norm scale, either \code{"T"} (default), \code{"IQ"},
+#'   \code{"z"}, or \code{"percentile"} (= no transformation, \code{family = "poly"} /
+#'   \code{"betabinomial"}); a numeric vector of length 2 specifying mean and SD can
+#'   also be provided, e.g., \code{c(10, 3)} for Wechsler scale index points.
+#' @param descend If \code{TRUE}, inverts the ranking order so that higher raw scores
+#'   receive lower norm scores (e.g., for error scores). Currently supported for
+#'   \code{family = "poly"}.
+#' @param autoselect Logical; for parametric families, if \code{TRUE}, runs
+#'   BIC-based automatic degree selection (\code{\link{autoselect.betabinomial}},
+#'   \code{\link{autoselect.normal}}, \code{\link{autoselect.cmp}}, or
+#'   \code{\link{autoselect.shash}}). Ignored for \code{family = "poly"}, which
+#'   performs automatic term selection by default when \code{terms = 0}.
+#' @param plot If \code{TRUE} (default), displays a diagnostic percentile plot
+#'   (and report for \code{family = "poly"}).
+#' @param raw Legacy vector interface: numeric vector of raw scores.
+#' @param group Legacy vector interface: numeric vector of grouping variable (e.g., grade).
+#'   If neither \code{group} nor \code{age} is provided, conventional norming is applied.
+#' @param age Legacy vector interface: numeric vector with chronological age. If used
+#'   without \code{group} in \code{family = "poly"}, specify \code{width} for sliding
+#'   window ranking (otherwise age is discretized automatically).
+#' @param width Size of the sliding window (\code{family = "poly"} only).
+#' @param method Ranking method in case of ties (\code{family = "poly"} only);
+#'   integer from 1 (Blom 1958) through 7 (Yu & Huang 2001). Default is 4 (Rankit).
+#' @param k Power degree for the location dimension (\code{family = "poly"}, max 6).
+#' @param t Power degree for the age dimension (\code{family = "poly"}, max 6).
+#' @param terms If > 0, fixes the Taylor model to this number of terms (\code{family = "poly"}).
+#' @param R2 Stopping criterion (adjusted R-squared) for Taylor model selection (\code{family = "poly"}).
+#' @param extensive If \code{TRUE} (default), screens Taylor models for monotonic
+#'   consistency (\code{family = "poly"}).
+#' @param averaging If \code{TRUE} (default \code{FALSE}), applies BIC-weighted model
+#'   averaging across consistency-screened Taylor candidates (\code{family = "poly"}).
+#' @param minDip Tolerance for Taylor monotonicity check (default \code{0.01}, i.e., 1\%
+#'   of the raw score range; \code{family = "poly"}).
+#' @param ... Additional family-specific arguments forwarded and validated against the
+#'   chosen parametric backend (e.g., \code{n} or \code{max_score}, \code{alpha},
+#'   \code{beta}, \code{mode} for \code{"betabinomial"}; \code{mu_degree},
+#'   \code{sigma_degree}, \code{epsilon_degree}, \code{delta_degree}, \code{delta}
+#'   for \code{"shash"}; \code{mu_degree}, \code{nu_degree}, \code{nu}, \code{max_score},
+#'   \code{max_terms}, \code{tol} for \code{"cmp"}/\code{"poisson"}; \code{mu_degree},
+#'   \code{sigma_degree} for \code{"normal"}; \code{control}, or grid limits such as
+#'   \code{max_mu}, \code{parallel}, \code{n_cores} when \code{autoselect = TRUE}).
+#' @param descend If \code{TRUE}, inverts the ranking / percentile direction so that
+#'   lower raw scores receive higher norm scores (e.g., error counts, symptom counts,
+#'   or reaction times). Supported across all model families.
+#' @return A fitted model object carrying both its family-specific S3 class
+#'   (\code{"cnorm"}, \code{"cnormBetaBinomial"}, \code{"cnormBetaBinomial2"},
+#'   \code{"cnormNormal"}, \code{"cnormCMP"}, or \code{"cnormShash"}) and the
+#'   shared parent class \code{"cnormFit"}, along with metadata fields \code{call},
+#'   \code{family}, \code{formula}, and \code{var_names}.
+#'
+#' @seealso \code{\link{cnorm.betabinomial}}, \code{\link{cnorm.normal}},
+#'   \code{\link{cnorm.cmp}}, \code{\link{cnorm.shash}}, \code{\link{rankByGroup}},
+#'   \code{\link{rankBySlidingWindow}}, \code{\link{computePowers}}, \code{\link{bestModel}}
 #' @examples
 #' \dontrun{
-#' # Conventional norming
-#' cnorm(raw = elfe$raw)
+#' # Unified formula interface across families
+#' m_poly <- cnorm(raw ~ group, data = elfe)
+#' m_win  <- cnorm(raw ~ age, data = ppvt, width = 1)
+#' m_conv <- cnorm(raw ~ 1, data = elfe)
+#' m_bb   <- cnorm(raw ~ group, data = elfe, family = "betabinomial", n = 28)
+#' m_norm <- cnorm(raw ~ age, data = ppvt, family = "normal", mu_degree = 3)
+#' m_cmp  <- cnorm(fluency ~ age, data = speed, family = "cmp", max_score = 75)
+#' m_pois <- cnorm(fluency ~ age, data = speed, family = "poisson", max_score = 75)
+#' m_sh   <- cnorm(raw ~ age, data = ppvt, family = "shash", mu_degree = 3)
 #'
-#' # Continuous norming via group
-#' m1 <- cnorm(raw = elfe$raw, group = elfe$group)
-#'
-#' # Continuous norming via continuous age + sliding window
-#' m2 <- cnorm(raw = ppvt$raw, age = ppvt$age, width = 1)
+#' # Legacy vector interface (fully preserved)
+#' m_leg1 <- cnorm(raw = elfe$raw, group = elfe$group)
+#' m_leg2 <- cnorm(raw = ppvt$raw, age = ppvt$age, width = 1)
 #'
 #' # Norm tables with confidence intervals
-#' normTable(c(2.125, 2.375, 2.625), m1, CI = .9, reliability = .95)
-#' rawTable (c(2.125, 2.375, 2.625), m1, CI = .9, reliability = .95)
+#' normTable(c(2.125, 2.375, 2.625), m_poly, CI = .9, reliability = .95)
+#' rawTable(c(2.125, 2.375, 2.625), m_poly, CI = .9, reliability = .95)
 #' }
 #' @export
 #' @references
@@ -270,13 +505,12 @@ cNORM.GUI2 <- function(launch.browser = TRUE) {
 #'   \item Gary, S. & Lenhard, W. (2021). In norming we trust. Diagnostica.
 #'   \item Gary, S., Lenhard, W. & Lenhard, A. (2021). Modelling Norm Scores with the cNORM Package in R. Psych, 3(3), 501-521. https://doi.org/10.3390/psych3030033
 #'   \item Gary, S., Lenhard, W., Lenhard, A., & Herzberg, D. (2023). A tutorial on automatic post-stratification and weighting in conventional and regression-based norming of psychometric tests. Behavior Research Methods. https://doi.org/10.3758/s13428-023-02207-0
-#'   \item Gary, S., Lenhard, A., Lenhard, W., & Herzberg, D. S. (2023). Reducing the Bias of Norm Scores in Non-Representative Samples: Weighting as an Adjunct to Continuous Norming Methods. Assessment, 30(8), 2491–2509. https://doi.org/10.1177/10731911231153832
-#'   \item Lenhard, A., Lenhard, W., Suggate, S. & Segerer, R. (2016). A continuous solution to the norming problem. Assessment, Online first, 1-14. doi:10.1177/1073191116656437
-#'   \item Lenhard, A., Lenhard, W., Gary, S. (2018). Continuous Norming (cNORM). The Comprehensive R Network, Package cNORM, available: https://CRAN.R-project.org/package=cNORM
-#'   \item Lenhard, A., Lenhard, W., Gary, S. (2019). Continuous norming of psychometric tests: A simulation study of parametric and semi-parametric approaches. PLoS ONE, 14(9),  e0222279. doi:10.1371/journal.pone.0222279
-#'   \item Lenhard, W., & Lenhard, A. (2020). Improvement of Norm Score Quality via Regression-Based Continuous Norming. Educational and Psychological Measurement(Online First), 1-33. https://doi.org/10.1177/0013164420928457
+#'   \item Gary, S., Lenhard, A., Lenhard, W., & Herzberg, D. S. (2023). Reducing the Bias of Norm Scores in Non-Representative Samples: Weighting as an Adjunct to Continuous Norming Methods. Assessment, 30(8), 2491-2509. https://doi.org/10.1177/10731911231153832
+#'   \item Lenhard, A., Lenhard, W., Suggate, S. & Segerer, R. (2016). A continuous solution to the norming problem. Assessment, 25(1), 112-125. doi:10.1177/1073191116656437
+#'   \item Lenhard, A., Lenhard, W., Gary, S. (2019). Continuous norming of psychometric tests: A simulation study of parametric and semi-parametric approaches. PLoS ONE, 14(9), e0222279. doi:10.1371/journal.pone.0222279
+#'   \item Lenhard, W., & Lenhard, A. (2021). Improvement of Norm Score Quality via Regression-Based Continuous Norming. Educational and Psychological Measurement, 81(2), 229-261. https://doi.org/10.1177/0013164420928457
 #' }
-cnorm <- function(raw = NULL,
+cnorm <- function(formula = NULL,
                   group = NULL,
                   age = NULL,
                   width = NA,
@@ -291,9 +525,131 @@ cnorm <- function(raw = NULL,
                   plot = TRUE,
                   extensive = TRUE,
                   averaging = FALSE,
-                  minDip = .01) {
+                  minDip = .01,
+                  ...,
+                  data = NULL,
+                  family = c("poly", "taylor", "betabinomial", "normal",
+                             "cmp", "poisson", "shash"),
+                  autoselect = FALSE,
+                  raw = NULL) {
+  mc <- match.call()
+  family_resolved <- .resolve_cnorm_family(family)
+  dots <- list(...)
 
-  # ---- input validation -----------------------------------------------------
+  used_formula <- NULL
+  var_names <- list(response = "raw", predictor = NULL)
+
+  # ---- Disambiguate formula vs. legacy vector interface ---------------------
+  if (inherits(formula, "formula")) {
+    used_formula <- formula
+
+    # cnorm(raw ~ age, mydata): the second positional argument is the data
+    if (is.data.frame(group)) {
+      data  <- group
+      group <- NULL
+    }
+    if (!is.null(group) || !is.null(age) || !is.null(raw)) {
+      stop("With a formula, do not supply 'raw', 'group' or 'age'. ",
+           "Please name further arguments, e.g. family = \"betabinomial\".",
+           call. = FALSE)
+    }
+    parsed <- .parse_cnorm_formula(
+      formula      = formula,
+      data         = data,
+      weights_expr = mc$weights,
+      env          = parent.frame()
+    )
+    raw       <- parsed$y
+    weights   <- parsed$weights
+    var_names <- parsed$var_names
+
+    if (parsed$has_predictor) {
+      if (family_resolved == "poly") {
+        # Treat clearly discrete predictors directly as 'group' when no sliding
+        # window width is requested; otherwise route via 'age'.
+        if (is.na(width) &&
+            length(unique(parsed$x[is.finite(parsed$x)])) <= 20L &&
+            min(table(parsed$x[is.finite(parsed$x)])) >= 2L) {
+          group <- parsed$x
+          age   <- NULL
+        } else {
+          age   <- parsed$x
+          group <- NULL
+        }
+      } else {
+        age <- parsed$x
+      }
+    } else {
+      group <- NULL
+      age   <- NULL
+    }
+  } else {
+    # Legacy positional calls: cnorm(elfe$raw) or cnorm(elfe$raw, elfe$group)
+    if (!is.null(formula)) {
+      if (!is.numeric(formula) || !is.null(raw)) {
+        stop("'formula' must be a model formula (e.g., raw ~ age) or a numeric ",
+             "vector (legacy 'raw').", call. = FALSE)
+      }
+      raw <- formula
+    }
+    var_names <- list(
+      response  = "raw",
+      predictor = if (!is.null(age)) "age" else if (!is.null(group)) "group" else NULL
+    )
+  }
+
+  # ---- Dispatch to parametric family backends -------------------------------
+  if (family_resolved != "poly") {
+    ignored <- intersect(names(mc), c("width", "method", "k", "t", "terms", "R2",
+                                      "extensive", "averaging", "minDip"))
+    if (length(ignored) > 0L) {
+      stop("Argument(s) only available for family = 'poly': ",
+           paste(ignored, collapse = ", "), ".", call. = FALSE)
+    }
+
+    pred_vec <- if (!is.null(age)) age else group
+    backend <- switch(
+      family_resolved,
+      betabinomial = if (isTRUE(autoselect)) autoselect.betabinomial else cnorm.betabinomial,
+      normal       = if (isTRUE(autoselect)) autoselect.normal       else cnorm.normal,
+      cmp          = if (isTRUE(autoselect)) autoselect.cmp          else cnorm.cmp,
+      poisson      = if (isTRUE(autoselect)) autoselect.cmp          else cnorm.cmp,
+      shash        = if (isTRUE(autoselect)) autoselect.shash        else cnorm.shash
+    )
+
+    result <- .dispatch_parametric(
+      family     = family_resolved,
+      fn         = backend,
+      age        = pred_vec,
+      score      = raw,
+      weights    = weights,
+      scale      = scale,
+      descend    = descend,
+      plot       = plot,
+      autoselect = isTRUE(autoselect),
+      dots       = dots
+    )
+
+    result$call      <- mc
+    result$family    <- family_resolved
+    result$formula   <- used_formula
+    result$var_names <- var_names
+    if (!inherits(result, "cnormFit")) {
+      class(result) <- c(class(result), "cnormFit")
+    }
+    return(result)
+  }
+
+  # ---- Distribution-free Taylor polynomial family ("poly") ------------------
+  if (length(dots) > 0L) {
+    stop(
+      "Unused argument(s) for family = 'poly': ",
+      paste(names(dots), collapse = ", "), ".",
+      call. = FALSE
+    )
+  }
+
+  # Input validation
   if (is.null(raw) || !is.numeric(raw))
     stop("Please provide a numeric vector for the raw scores.")
   if (!is.null(group) && !is.numeric(group))
@@ -318,7 +674,7 @@ cnorm <- function(raw = NULL,
             "modelling on the continuous 'age' variable.")
   }
 
-  # ---- default smoothing parameters -----------------------------------------
+  # Default smoothing parameters
   t_user_provided <- !is.null(t)
   if (is.null(k) && is.null(t)) {
     k <- 5; t <- 3
@@ -328,7 +684,7 @@ cnorm <- function(raw = NULL,
     k <- 5
   }
 
-  # ---- assemble & clean (single source of NA removal, weights kept aligned) --
+  # Assemble & clean (single source of NA removal, weights kept aligned)
   df_in <- data.frame(raw = raw)
   if (!is.null(group))   df_in$group   <- group
   if (!is.null(age))     df_in$age     <- age
@@ -342,54 +698,61 @@ cnorm <- function(raw = NULL,
   conventional <- is.null(group) && is.null(age)
   use_window   <- is.null(group) && !is.null(age) && !is.na(width)
 
-  # ---- plausibility on identifiable time variables ------------------------
+  # Plausibility on identifiable time variables
   time_var <- if (!is.null(group)) df_in$group else df_in$age
 
   if (!is.null(time_var)) {
     k.groups <- length(unique(time_var))
-    t.max <- k.groups - 1
+    t.max <- k.groups - 1L
 
-    if (k.groups <= 1) {
+    if (k.groups <= 1L) {
       if (!silent) message("Only one distinct age/group present. Deactivating continuous norming over time.")
       conventional <- TRUE
 
     } else if (t > t.max) {
-
       if (!t_user_provided) {
-        # Silent correction if user relied on package defaults
         t <- t.max
         if (!silent) {
-          message(sprintf("Default time power t exceeds max identifiable degree for %d groups. Automatically setting t = %d.",
-                          k.groups, t.max))
+          message(sprintf(
+            "Default time power t exceeds max identifiable degree for %d groups. Automatically setting t = %d.",
+            k.groups, t.max
+          ))
         }
       } else {
         t <- t.max
-        msg <- sprintf(
-          "Requested age power (t) exceeds mathematical identifiability for %d distinct age groups. ",
-          k.groups
+        warning(
+          sprintf(
+            "Requested age power (t) exceeds mathematical identifiability for %d distinct age groups. To prevent severe percentile breakdown, t has been automatically reduced to %d.",
+            k.groups, t.max
+          ),
+          call. = FALSE
         )
-        msg_risk <- sprintf(
-          "To prevent severe percentile breakdown, t has been automatically reduced to %d.",
-          t.max
-        )
-
-        warning(paste0(msg, msg_risk), call. = FALSE)
       }
     }
   }
 
   # ============================ CONVENTIONAL =================================
   if (conventional) {
-    data <- rankByGroup(data = df_in, group = FALSE, raw = "raw",
-                        scale = scale, weights = weights_name,
-                        descend = descend, method = method, silent = silent)
-    data <- computePowers(data, k = k, t = t, silent = silent)
+    ranked <- rankByGroup(data = df_in, group = FALSE, raw = "raw",
+                          scale = scale, weights = weights_name,
+                          descend = descend, method = method, silent = silent)
+    ranked <- computePowers(ranked, k = k, t = t, silent = silent)
 
-    model <- bestModel(data, k = k, t = t, terms = terms, R2 = R2,
-                       weights = data$weights, plot = FALSE,
-                       extensive = extensive, averaging=averaging, minDip = minDip)
+    model <- bestModel(ranked, k = k, t = t, terms = terms, R2 = R2,
+                       weights = ranked$weights, plot = FALSE,
+                       extensive = extensive, averaging = averaging, minDip = minDip)
 
-    result <- structure(list(data = data, model = model), class = "cnorm")
+    result <- structure(
+      list(
+        data      = ranked,
+        model     = model,
+        call      = mc,
+        family    = "poly",
+        formula   = used_formula,
+        var_names = var_names
+      ),
+      class = c("cnorm", "cnormFit")
+    )
     if (plot) {
       cat(model$report, sep = "\n")
       print(rawTable(0, result))
@@ -398,22 +761,20 @@ cnorm <- function(raw = NULL,
     return(result)
   }
 
-  # ============================ SLIDING WINDOW ==============================
+  # ============================ SLIDING WINDOW ===============================
   if (use_window) {
     if (!silent) message("Ranking data with sliding window ...")
 
-    # Synthesise a grouping variable for display / manifest percentiles only;
-    # the model itself is fitted on the continuous age.
     if (is.null(df_in$group)) df_in$group <- getGroups(df_in$age)
 
-    data <- rankBySlidingWindow(data = df_in, age = "age", raw = "raw",
-                                group = "group", width = width, scale = scale,
-                                weights = weights_name, descend = descend,
-                                method = method, silent = silent)
-    data <- data[!is.na(data$normValue), , drop = FALSE]
-    data <- computePowers(data, k = k, t = t, age = "age", silent = silent)
+    ranked <- rankBySlidingWindow(data = df_in, age = "age", raw = "raw",
+                                  group = "group", width = width, scale = scale,
+                                  weights = weights_name, descend = descend,
+                                  method = method, silent = silent)
+    ranked <- ranked[!is.na(ranked$normValue), , drop = FALSE]
+    ranked <- computePowers(ranked, k = k, t = t, age = "age", silent = silent)
 
-    # ============================ BY GROUP ====================================
+    # ============================ BY GROUP =====================================
   } else {
     group_was_synthesised <- is.null(group)
 
@@ -428,29 +789,35 @@ cnorm <- function(raw = NULL,
       }
     }
 
-    data <- rankByGroup(data = df_in, group = "group", raw = "raw",
-                        scale = scale, weights = weights_name,
-                        descend = descend, method = method, silent = silent)
-    data <- data[!is.na(data$normValue), , drop = FALSE]
+    ranked <- rankByGroup(data = df_in, group = "group", raw = "raw",
+                          scale = scale, weights = weights_name,
+                          descend = descend, method = method, silent = silent)
+    ranked <- ranked[!is.na(ranked$normValue), , drop = FALSE]
 
-    # Model on the continuous age only when the user supplied a *real* group
-    # together with a separate age vector; otherwise the group already IS the
-    # (discretised) age axis. 'age' rides along as a column of `data`, so it
-    # stays row-aligned even if cases were dropped during ranking.
     model_on_age <- (!group_was_synthesised) && !is.null(df_in$age)
     if (model_on_age) {
-      data <- computePowers(data, k = k, t = t, age = "age", silent = silent)
+      ranked <- computePowers(ranked, k = k, t = t, age = "age", silent = silent)
     } else {
-      data <- computePowers(data, k = k, t = t, silent = silent)
+      ranked <- computePowers(ranked, k = k, t = t, silent = silent)
     }
   }
 
   # ---- model, assemble, report ----------------------------------------------
-  model <- bestModel(data, k = k, t = t, terms = terms, R2 = R2,
-                     weights = data$weights, plot = FALSE,
-                     extensive = extensive, averaging=averaging, minDip = minDip)
+  model <- bestModel(ranked, k = k, t = t, terms = terms, R2 = R2,
+                     weights = ranked$weights, plot = FALSE,
+                     extensive = extensive, averaging = averaging, minDip = minDip)
 
-  result <- structure(list(data = data, model = model), class = "cnorm")
+  result <- structure(
+    list(
+      data      = ranked,
+      model     = model,
+      call      = mc,
+      family    = "poly",
+      formula   = used_formula,
+      var_names = var_names
+    ),
+    class = c("cnorm", "cnormFit")
+  )
   if (plot) {
     cat(model$report, sep = "\n")
     plotPercentiles(result)
@@ -458,81 +825,23 @@ cnorm <- function(raw = NULL,
   return(result)
 }
 
-#' Swiftly compute Taylor regression models for distribution free continuous norming
+#' Swiftly compute Taylor regression models for distribution-free continuous norming
 #'
-#' Conducts distribution free continuous norming and aims to find a fitting model. Raw data are modelled as a Taylor polynomial
-#' of powers of age and location and their interactions. In addition to the
-#' raw scores, either provide a numeric vector for the grouping information (group)
-#' for the ranking of the raw scores. You can adjust the grade of smoothing of the regression model by setting the k, t and terms
-#' parameter. In general, increasing k and t leads to a higher fit, while lower values lead to more smoothing. If both parameters
-#' are missing, taylorSwift uses k = 5 and t = 3 by default.
+#' Alias for \code{\link{cnorm}} (defaulting to \code{family = "poly"}). Conducts
+#' distribution-free continuous norming by modeling raw data as a Taylor polynomial
+#' of powers of age and location and their interactions.
 #'
-#' @param raw Numeric vector of raw scores
-#' @param group Numeric vector of grouping variable, e. g. grade. If no group
-#' or age variable is provided, conventional norming is applied
-#' @param age Numeric vector with chronological age, please additionally specify
-#' width of window
-#' @param width Size of the sliding window in case an age vector is used
-#' @param scale type of norm scale, either T (default), IQ, z or percentile (= no
-#' transformation); a double vector with the mean and standard deviation can as
-#' well, be provided f. e. c(10, 3) for Wechsler scale index points
-#' @param method Ranking method in case of bindings, please provide an index,
-#' choosing from the following methods: 1 = Blom (1958), 2 = Tukey (1949),
-#' 3 = Van der Warden (1952), 4 = Rankit (default), 5 = Levenbach (1953),
-#' 6 = Filliben (1975), 7 = Yu & Huang (2001)
-#' @param descend ranking order (default descent = FALSE): inverses the
-#' ranking order with higher raw scores getting lower norm scores; relevant
-#' for example when norming error scores, where lower scores mean higher
-#' performance
-#' @param weights Vector or variable name in the dataset with weights for each
-#' individual case. It can be used to compensate for moderate imbalances due to
-#' insufficient norm data stratification. Weights should be numerical and positive.
-#' @param terms Selection criterion for model building. The best fitting model with
-#' this number of terms is used
-#' @param R2 Adjusted R square as a stopping criterion for the model building
-#' (default R2 = 0.99)
-#' @param k The power constant. Higher values result in more detailed approximations
-#' but have the danger of over-fit (max = 6). If not set, it uses t and if both
-#' parameters are NULL, k is set to 5.
-#' @param t The age power parameter (max = 6). If not set, it uses k and if both
-#' parameters are NULL, k is set to 3, since age trajectories are most often well
-#' captured by cubic polynomials.
-#' @param plot Default TRUE; plots the regression model and prints reportSetting
-#'        it to FALSE as well deactivates potential user interactions.
-#' @param extensive If TRUE, screen models for consistency and - if possible, exclude inconsistent ones
-#' @param averaging If TRUE (default FALSE), apply BIC-weighted model averaging
-#'   across the consistency-screened candidate models instead of selecting a
-#'   single model. Requires \code{extensive = TRUE} and age-based norming.
-#' @param minDip Tolerance for monotonicity check. Allow small violations
-#'   (default: .01 or 1% of the raw score range). Decrease e. g. to 1e-6
-#'   for strict checking.
-#'
-#' @return cnorm object including the ranked raw data and the regression model
-#' @seealso rankByGroup, rankBySlidingWindow, computePowers, bestModel
+#' @inheritParams cnorm
+#' @return A fitted \code{cnorm} object including the ranked raw data and the
+#'   regression model.
+#' @seealso \code{\link{cnorm}}, \code{\link{rankByGroup}},
+#'   \code{\link{rankBySlidingWindow}}, \code{\link{computePowers}},
+#'   \code{\link{bestModel}}
 #' @examples
 #' \dontrun{
-#' # Using this function with the example dataset 'ppvt'
-#' # You can use the 'getGroups()' function to set up grouping variable in case,
-#' # you have a continuous age variable.
-#' model <- taylorSwift(raw = ppvt$raw, group = ppvt$group)
-#'
-#' # return norm tables including 90% confidence intervals for a
-#' # test with a reliability of r = .85; table are set to mean of quartal
-#' # in grade 3 (children completed 2 years of schooling)
+#' model <- taylorSwift(raw ~ group, data = ppvt)
 #' normTable(c(5, 15), model, CI = .90, reliability = .95)
-#'
-#' # ... or instead of raw scores for norm scores, the other way round
 #' rawTable(c(8, 12), model, CI = .90, reliability = .95)
 #' }
 #' @export
-#' @references
-#' \enumerate{
-#'   \item Gary, S. & Lenhard, W. (2021). In norming we trust. Diagnostica.
-#'   \item Gary, S., Lenhard, W. & Lenhard, A. (2021). Modelling Norm Scores with the cNORM Package in R. Psych, 3(3), 501-521. https://doi.org/10.3390/psych3030033
-#'   \item Lenhard, A., Lenhard, W., Suggate, S. & Segerer, R. (2016). A continuous solution to the norming problem. Assessment, Online first, 1-14. doi:10.1177/1073191116656437
-#'   \item Lenhard, A., Lenhard, W., Gary, S. (2018). Continuous Norming (cNORM). The Comprehensive R Network, Package cNORM, available: https://CRAN.R-project.org/package=cNORM
-#'   \item Lenhard, A., Lenhard, W., Gary, S. (2019). Continuous norming of psychometric tests: A simulation study of parametric and semi-parametric approaches. PLoS ONE, 14(9),  e0222279. doi:10.1371/journal.pone.0222279
-#'   \item Lenhard, W., & Lenhard, A. (2020). Improvement of Norm Score Quality via Regression-Based Continuous Norming. Educational and Psychological Measurement(Online First), 1-33. https://doi.org/10.1177/0013164420928457
-#'
-#' }
 taylorSwift <- cnorm

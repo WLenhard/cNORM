@@ -186,6 +186,13 @@ plotNorm <- function(model,
     }
 
   } else if (isParametric(model)) {
+    if (is.null(age) && is.null(score) && !is.null(model$data)) {
+      age   <- model$data$age
+      score <- model$data$score
+      if (is.null(weights) && "weights" %in% colnames(model$data)) {
+        weights <- model$data$weights
+      }
+    }
     if (is.null(age) || is.null(score)) {
       stop(
         "Please provide age and score vectors for parametric models and the width for the sliding window."
@@ -198,15 +205,18 @@ plotNorm <- function(model,
     model_scale <- c(scaleMean, scaleSD)
 
     d <- data.frame(age = age, score = score)
-    if (is.null(width)) {
-      if (length(age) / length(unique(age)) < 50)
-        stop("Please provide a width for the sliding window.")
+    if (is.null(width) &&
+        !(length(age) / length(unique(age)) >= 50 && min(table(age)) > 30)) {
+      width <- diff(range(age)) / length(unique(getGroups(age)))
+    }
 
+    if (is.null(width)) {
       d$group <- d$age
       if (is.null(weights))
         d <- rankByGroup(data = d,
                          group = "age",
                          raw = "score",
+                         descend = isTRUE(attr(model$result, "descend")),
                          scale = model_scale)
       else
         d <- rankByGroup(
@@ -214,6 +224,7 @@ plotNorm <- function(model,
           group = "age",
           raw = "score",
           weights = weights,
+          descend = isTRUE(attr(model$result, "descend")),
           scale = model_scale
         )
     } else {
@@ -223,6 +234,7 @@ plotNorm <- function(model,
           age = "age",
           raw = "score",
           width = width,
+          descend = isTRUE(attr(model$result, "descend")),
           scale = model_scale
         )
       else
@@ -232,13 +244,16 @@ plotNorm <- function(model,
           raw = "score",
           weights = weights,
           width = width,
+          descend = isTRUE(attr(model$result, "descend")),
           scale = model_scale
         )
     }
 
     # S3 dispatch to predict.cnormBetaBinomial, predict.cnormCMP, or predict.cnormShash
     d$fitted <- predict(model, d$age, d$score)
-
+    if (isTRUE(group)) {
+      d$group <- as.factor(if (length(unique(d$age)) <= 30) d$age else getGroups(d$age))
+    }
   } else {
     stop("Please provide an object of type cnorm, cnormBetaBinomial, cnormBetaBinomial2, cnormCMP, or cnormShash.")
   }
@@ -398,6 +413,7 @@ plotNormCurves <- function(model,
   is_beta_binomial <- isBeta(model)
   is_shash <- isSHASH(model)
   is_cmp <- isCMP(model)
+  is_normal <- isNormal(model)
 
   if (!parametric && !model$useAge) {
     stop("Age or group variable explicitly set to FALSE in dataset. No plotting available.")
@@ -433,7 +449,7 @@ plotNormCurves <- function(model,
   if (is.null(minRaw)) {
     minRaw <- if (is_beta_binomial || is_cmp)
       0
-    else if (is_shash)
+    else if (is_shash || is_normal)
       attr(model$result, "min")
     else
       model$minRaw
@@ -450,6 +466,7 @@ plotNormCurves <- function(model,
     if (parametric) {
       ages <- seq(minAge, maxAge, by = step)
       p_val <- pnorm((norm - scaleMean) / scaleSD)
+      if (isTRUE(attr(model$result, "descend"))) p_val <- 1 - p_val
 
       if (is_beta_binomial) {
         raws <- sapply(ages, function(a) {
@@ -462,10 +479,16 @@ plotNormCurves <- function(model,
         })
       } else if (is_shash) {
         preds <- predictCoefficients_shash(model, ages)
-        raws <- qshash(p_val, mu = preds$mu, sigma = preds$sigma, epsilon = preds$epsilon, delta = preds$delta)
+        raws <- qshash(p_val, mu = preds$mu, sigma = preds$sigma,
+                       epsilon = preds$epsilon, delta = preds$delta)
+      } else if (is_normal) {
+        preds <- predictCoefficients_normal(model, ages)
+        raws <- qnorm(p_val, mean = preds$mu, sd = preds$sigma)
       } else if (is_cmp) {
         preds <- predictCoefficients_cmp(model, ages)
-        raws <- qcmp(p_val, mu = preds$mu, nu = preds$nu)
+        ms <- attr(model$result, "max_score")
+        raws <- qcmp(p_val, mu = preds$mu, nu = preds$nu,
+                     max_score = if (is.null(ms)) Inf else ms)
       }
 
       data.frame(n = norm, raw = raws, age = ages)
@@ -723,15 +746,21 @@ plotPercentiles <- function(model,
   data[, group] <- round(data[, group], digits = 3)
   AGEP <- unique(data[, group])
 
+  w_col <- attr(data, "weights")
+  has_w <- is.character(w_col) && length(w_col) == 1L && (w_col %in% colnames(data))
+
   if (!is.null(attr(data, "descend")) && attr(data, "descend")) {
     percentile.actual <- as.data.frame(do.call("rbind", lapply(split(data, data[, group]), function(df) {
-      weighted.quantile(df[, raw], probs = 1 - percentiles, weights = df$w)
+      w_sub <- if (has_w) df[[w_col]] else NULL
+      weighted.quantile(df[, raw], probs = 1 - percentiles, weights = w_sub)
     })))
   } else {
     percentile.actual <- as.data.frame(do.call("rbind", lapply(split(data, data[, group]), function(df) {
-      weighted.quantile(df[, raw], probs = percentiles, weights = df$w)
+      w_sub <- if (has_w) df[[w_col]] else NULL
+      weighted.quantile(df[, raw], probs = percentiles, weights = w_sub)
     })))
   }
+
   percentile.actual$group <- as.numeric(rownames(percentile.actual))
   colnames(percentile.actual) <- c(NAMES, c(group))
   rownames(percentile.actual) <- AGEP
@@ -895,7 +924,7 @@ plotDensity <- function(model,
   if (is.null(minRaw)) {
     minRaw <- if (is_beta_binomial || is_cmp)
       0
-    else if (is_shash)
+    else if (is_shash || is_normal)
       attr(model$result, "min")
     else
       model$minRaw
@@ -930,10 +959,10 @@ plotDensity <- function(model,
 
   step <- (maxNorm - minNorm) / 100
 
-  step_shash <- NULL
-  if (is_shash) {
-    step_shash <- (maxRaw - minRaw) / 100
-    if (step_shash <= 0) step_shash <- 1
+  step_cont <- NULL
+  if (is_shash || is_normal) {
+    step_cont <- (maxRaw - minRaw) / 100
+    if (step_cont <= 0) step_cont <- 1
   }
 
   matrix_list <- lapply(group, function(g) {
@@ -950,7 +979,13 @@ plotDensity <- function(model,
       colnames(norm)[colnames(norm) == "norm"] <- "norm1"
       colnames(norm)[colnames(norm) == "z"] <- "norm"
     } else if (is_shash) {
-      norm <- normTable.shash(model, ages = g, start = minRaw, end = maxRaw, step = step_shash)[[1]]
+      norm <- normTable.shash(model, ages = g, start = minRaw, end = maxRaw, step = step_cont)[[1]]
+      norm$group <- rep(g, length.out = nrow(norm))
+      colnames(norm)[colnames(norm) == "x"] <- "raw"
+      colnames(norm)[colnames(norm) == "norm"] <- "norm1"
+      colnames(norm)[colnames(norm) == "z"] <- "norm"
+    } else if (is_normal) {
+      norm <- normTable.normal(model, ages = g, start = minRaw, end = maxRaw, step = step_cont)[[1]]
       norm$group <- rep(g, length.out = nrow(norm))
       colnames(norm)[colnames(norm) == "x"] <- "raw"
       colnames(norm)[colnames(norm) == "norm"] <- "norm1"
@@ -977,8 +1012,8 @@ plotDensity <- function(model,
 
   if (is_beta_binomial || is_cmp) {
     matrix$density <- matrix$Px
-  } else if (is_shash) {
-    matrix$density <- matrix$Px / step_shash
+  } else if (is_shash || is_normal) {
+    matrix$density <- matrix$Px / step_cont
   } else {
     matrix$density <- dnorm(matrix$norm, mean = model$scaleM, sd = model$scaleSD)
   }
@@ -989,6 +1024,8 @@ plotDensity <- function(model,
     "Probability Mass Functions (Conway-Maxwell-Poisson)"
   } else if (is_shash) {
     "Density Functions (SHASH)"
+  } else if (is_normal) {
+    "Density Functions (Normal)"
   } else {
     "Density Functions (Taylor Polynomial)"
   }
@@ -1421,10 +1458,11 @@ plotDerivative <- function(model,
 #'
 #' This function creates a visualization comparing two norm models by displaying
 #' their percentile curves. The first model is shown with solid lines, the second
-#' with dashed lines. If age and score vectors are provided, manifest percentiles
-#' are displayed as dots. The function works with regular cnorm models (Taylor polynomials),
-#' beta-binomial models, Conway-Maxwell-Poisson (CMP) models, and shash models,
-#' allowing comparison between different model types.
+#' with dashed lines. If age and score vectors are provided (or stored inside the
+#' model objects), manifest percentiles are displayed as dots. The function works
+#' with distribution-free Taylor polynomial models (\code{cnorm}) and all
+#' parametric families (beta-binomial, normal, CMP / Poisson, and SHASH),
+#' allowing direct comparison across model types.
 #'
 #' For discrete count and accuracy models (beta-binomial and CMP), smooth continuous curves
 #' are displayed by default (\code{discrete = FALSE}). For CMP models, these are the
@@ -1432,14 +1470,15 @@ plotDerivative <- function(model,
 #' the derived norm scores. For beta-binomial models, smooth lines are based on the
 #' underlying beta (mixing) distribution. Setting \code{discrete = TRUE} displays the exact
 #' discrete quantiles as step functions. The parameter has no effect on continuous models
-#' (Taylor polynomials or shash).
+#' (Taylor polynomials, normal, or SHASH).
 #'
-#' Observation weights (e.g. post-stratification or frequency weights) are fully respected
-#' in the computation of manifest percentiles, age group centers, and all fit indices
-#' (R-squared, Bias, RMSE, and MAD).
+#' Observation weights (e.g. post-stratification or frequency weights) and
+#' descending scale orientation (\code{descend = TRUE}) are respected in the
+#' percentile curves, manifest percentiles, age group centers, and all fit
+#' indices (R-squared, Bias, RMSE, and MAD).
 #'
-#' @param model1 First model object (distribution-free, beta-binomial, CMP, or shash)
-#' @param model2 Second model object (distribution-free, beta-binomial, CMP, or shash)
+#' @param model1 First model object (distribution-free, beta-binomial, normal, CMP, or SHASH)
+#' @param model2 Second model object (distribution-free, beta-binomial, normal, CMP, or SHASH)
 #' @param percentiles Vector with percentile scores, ranging from 0 to 1 (exclusive)
 #' @param age Optional vector with manifest age or group values
 #' @param score Optional vector with manifest raw score values
@@ -1448,7 +1487,8 @@ plotDerivative <- function(model,
 #' @param subtitle Custom subtitle for plot (optional)
 #' @param discrete Logical indicating whether discrete models (beta-binomial and CMP)
 #'   are displayed with their exact discrete quantiles as step functions (\code{TRUE})
-#'   or with smooth continuous curves (\code{FALSE}, default). Ignored for Taylor and shash models.
+#'   or with smooth continuous curves (\code{FALSE}, default). Ignored for Taylor,
+#'   normal, and SHASH models.
 #'
 #' @return A ggplot object showing the comparison of both models
 #'
@@ -1464,7 +1504,26 @@ compare <- function(model1,
                     subtitle = NULL,
                     discrete = FALSE) {
 
-  # Retrieve score and age from model if missing and model is a cnorm (Taylor) object
+  # Helper to query descending scale orientation for any model family
+  get_model_descend <- function(m) {
+    if (isTaylor(m)) {
+      isTRUE(m$model$descend)
+    } else if (isParametric(m)) {
+      isTRUE(attr(m$result, "descend"))
+    } else {
+      FALSE
+    }
+  }
+
+  descend1 <- get_model_descend(model1)
+  descend2 <- get_model_descend(model2)
+  if (descend1 != descend2) {
+    warning("model1 and model2 have different 'descend' settings; ",
+            "manifest percentiles and fit metrics use model1's direction.")
+  }
+  use_descend <- descend1
+
+  # Retrieve score and age from models if missing
   if ((is.null(score) || is.null(age)) && isTaylor(model1)) {
     raw_col <- attr(model1$data, "raw")
     age_col <- attr(model1$data, "age")
@@ -1472,6 +1531,10 @@ compare <- function(model1,
     if (!is.null(raw_col) && !is.null(age_col)) {
       score <- model1$data[[raw_col]]
       age   <- model1$data[[age_col]]
+      w_col <- attr(model1$data, "weights")
+      if (is.null(weights) && is.character(w_col) && w_col %in% colnames(model1$data)) {
+        weights <- model1$data[[w_col]]
+      }
     }
   }
 
@@ -1482,6 +1545,26 @@ compare <- function(model1,
     if (!is.null(raw_col) && !is.null(age_col)) {
       score <- model2$data[[raw_col]]
       age   <- model2$data[[age_col]]
+      w_col <- attr(model2$data, "weights")
+      if (is.null(weights) && is.character(w_col) && w_col %in% colnames(model2$data)) {
+        weights <- model2$data[[w_col]]
+      }
+    }
+  }
+
+  if ((is.null(score) || is.null(age)) && isParametric(model1) && !is.null(model1$data)) {
+    age   <- model1$data$age
+    score <- model1$data$score
+    if (is.null(weights) && "weights" %in% colnames(model1$data)) {
+      weights <- model1$data$weights
+    }
+  }
+
+  if ((is.null(score) || is.null(age)) && isParametric(model2) && !is.null(model2$data)) {
+    age   <- model2$data$age
+    score <- model2$data$score
+    if (is.null(weights) && "weights" %in% colnames(model2$data)) {
+      weights <- model2$data$weights
     }
   }
 
@@ -1508,8 +1591,14 @@ compare <- function(model1,
 
   perc_names <- paste0("P", percentiles * 100)
 
+  # Quantile probabilities for a parametric model (inverted when descend = TRUE)
+  model_q_probs <- function(model) {
+    if (isTRUE(attr(model$result, "descend"))) 1 - percentiles else percentiles
+  }
+
   # Function to get predictions for beta-binomial models
   get_bb_predictions <- function(model, pred_ages) {
+    q_probs <- model_q_probs(model)
     if (inherits(model, "cnormBetaBinomial")) {
       preds <- predictCoefficients(model, pred_ages)
     } else {
@@ -1519,20 +1608,20 @@ compare <- function(model1,
     n_max <- attr(model$result, "max")
     pred_matrix <- matrix(NA_real_,
                           nrow = length(pred_ages),
-                          ncol = length(percentiles))
+                          ncol = length(q_probs))
 
     if (discrete) {
       for (j in seq_along(pred_ages)) {
         dist <- bb_distribution(preds$a[j], preds$b[j], n_max)
         if (!anyNA(dist$cum)) {
-          pred_matrix[j, ] <- vapply(percentiles, function(p) {
+          pred_matrix[j, ] <- vapply(q_probs, function(p) {
             as.numeric(dist$x[which.max(dist$cum >= p)])
           }, numeric(1))
         }
       }
     } else {
-      for (i in seq_along(percentiles)) {
-        pred_matrix[, i] <- stats::qbeta(percentiles[i],
+      for (i in seq_along(q_probs)) {
+        pred_matrix[, i] <- stats::qbeta(q_probs[i],
                                          shape1 = preds$a,
                                          shape2 = preds$b) * n_max
       }
@@ -1545,14 +1634,15 @@ compare <- function(model1,
 
   # Function to get predictions for shash models
   get_shash_predictions <- function(model, pred_ages) {
+    q_probs <- model_q_probs(model)
     preds <- predictCoefficients_shash(model, pred_ages)
 
     pred_matrix <- matrix(NA_real_,
                           nrow = length(pred_ages),
-                          ncol = length(percentiles))
-    for (i in seq_along(percentiles)) {
+                          ncol = length(q_probs))
+    for (i in seq_along(q_probs)) {
       pred_matrix[, i] <- qshash(
-        percentiles[i],
+        q_probs[i],
         mu = preds$mu,
         sigma = preds$sigma,
         epsilon = preds$epsilon,
@@ -1567,14 +1657,15 @@ compare <- function(model1,
 
   # Function to get predictions for normal models
   get_normal_predictions <- function(model, pred_ages) {
+    q_probs <- model_q_probs(model)
     preds <- predictCoefficients_normal(model, pred_ages)
 
     pred_matrix <- matrix(NA_real_,
                           nrow = length(pred_ages),
-                          ncol = length(percentiles))
-    for (i in seq_along(percentiles)) {
+                          ncol = length(q_probs))
+    for (i in seq_along(q_probs)) {
       pred_matrix[, i] <- stats::qnorm(
-        percentiles[i],
+        q_probs[i],
         mean = preds$mu,
         sd = preds$sigma
       )
@@ -1587,13 +1678,14 @@ compare <- function(model1,
 
   # Function to get predictions for CMP models
   get_cmp_predictions <- function(model, pred_ages) {
+    q_probs <- model_q_probs(model)
     preds <- predictCoefficients_cmp(model, pred_ages)
     o <- cmp_opts(model)
     n_pts <- length(pred_ages)
 
     pred_matrix <- matrix(NA_real_,
                           nrow = n_pts,
-                          ncol = length(percentiles))
+                          ncol = length(q_probs))
 
     q_mid <- if (exists("cmp_quantile_mid", mode = "function")) {
       cmp_quantile_mid
@@ -1601,8 +1693,8 @@ compare <- function(model1,
       get("cmp_quantile_mid", envir = asNamespace("cNORM"))
     }
 
-    for (i in seq_along(percentiles)) {
-      p_val <- percentiles[i]
+    for (i in seq_along(q_probs)) {
+      p_val <- q_probs[i]
       if (discrete) {
         pred_matrix[, i] <- qcmp(
           p_val,
@@ -1628,6 +1720,7 @@ compare <- function(model1,
   }
 
   # Function to get predictions for cnorm (Taylor) models
+  # Note: descend is already encoded in the Taylor polynomial coefficients
   get_cnorm_predictions <- function(model, pred_ages) {
     m <- model$model
     T <- stats::qnorm(percentiles, m$scaleM, m$scaleSD)
@@ -1771,21 +1864,7 @@ compare <- function(model1,
 
   # Information criteria
   calc_ic <- function(m) {
-    if (isTaylor(m)) {
-      ideal.model <- m$model$ideal.model
-      rss <- m$model$subsets$rss[ideal.model]
-      n <- nrow(m$data)
-      sigma2 <- rss / (n - ideal.model - 1)
-      loglik <- -0.5 * n * (log(2 * pi) + log(sigma2) + 1)
-      c(AIC = -2 * loglik + 2 * ideal.model,
-        BIC = m$model$subsets$bic[ideal.model])
-    } else {
-      n_obs <- attr(m$result, "N")
-      n_params <- length(m$result$par)
-      loglik <- -m$result$value
-      c(AIC = 2 * n_params - 2 * loglik,
-        BIC = n_params * log(n_obs) - 2 * loglik)
-    }
+    c(AIC = stats::AIC(m), BIC = stats::BIC(m))
   }
 
   ic1 <- calc_ic(model1)
@@ -1797,24 +1876,16 @@ compare <- function(model1,
     data <- data.frame(age = age, score = score)
     data$w <- if (!is.null(weights)) weights else rep(1, length(age))
 
-    # Age groups for manifest percentiles
-    if (length(age) / length(unique(age)) > 50 && min(table(data$age)) > 30) {
-      data$group <- age
-    } else {
-      data$group <- getGroups(age)
-    }
+    # Age groups for manifest percentiles (capped at 30)
+    data$group <- .cnorm_age_groups(age)
 
-    # Limit to max 30 groups for better visibility (consistent with plot methods)
-    if (length(unique(data$group)) > 30) {
-      data$group <- getGroups(age, n = 30)
-    }
-
-    # Manifest percentiles using observation weights and weighted mean age
+    # Manifest percentiles using observation weights and direction
+    q_manifest <- if (use_descend) 1 - percentiles else percentiles
     percentile.actual <- as.data.frame(do.call("rbind", lapply(split(
       data, data$group
     ), function(df) {
       c(age = stats::weighted.mean(df$age, w = df$w),
-        weighted.quantile(df$score, probs = percentiles, weights = df$w))
+        weighted.quantile(df$score, probs = q_manifest, weights = df$w))
     })))
     colnames(percentile.actual) <- c("age", perc_names)
 
@@ -1841,8 +1912,15 @@ compare <- function(model1,
       shape = 18
     )
 
-    # Group ranking with weights
-    data <- rankByGroup(data, raw = "score", group = "group", weights = if (!is.null(weights)) "w" else NULL)
+    # Group ranking with weights and direction
+    data <- rankByGroup(
+      data,
+      raw     = "score",
+      group   = "group",
+      weights = if (!is.null(weights)) "w" else NULL,
+      descend = use_descend,
+      silent  = TRUE
+    )
     data$normValue <- 10 * (data$normValue - attributes(data)$scaleMean) / attributes(data)$scaleSD
 
     # Helper for fitted values
@@ -1853,9 +1931,9 @@ compare <- function(model1,
         10 * (fit - attributes(m$data)$scaleMean) / attributes(m$data)$scaleSD
       } else {
         fit <- predict(m, age = data$age, score = data$score)
-        scM <- attr(m$result, "scaleMean")
+        scM  <- attr(m$result, "scaleMean")
         scSD <- attr(m$result, "scaleSD")
-        if (is.null(scM) || !is.finite(scM)) scM <- 50
+        if (is.null(scM) || !is.finite(scM))  scM  <- 50
         if (is.null(scSD) || !is.finite(scSD)) scSD <- 10
         10 * (fit - scM) / scSD
       }

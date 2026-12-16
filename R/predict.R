@@ -96,6 +96,10 @@ predictRaw <-
            coefficients,
            minRaw = -Inf,
            maxRaw = Inf) {
+    if (isParametric(coefficients)) {
+      stop("predictRaw() is only available for Taylor polynomial models. ",
+           "For parametric models, use normTable().", call. = FALSE)
+    }
     if (inherits(coefficients, "cnorm")) {
       coef <- coefficients$model$coefficients
     } else if (inherits(coefficients, "cnormModel")) {
@@ -252,6 +256,16 @@ normTable.default <- function(A,
     } else {
       return(res)
     }
+  } else if (isNormal(model)) {
+    return(normTable.normal(
+      model,
+      ages = A,
+      start = start,
+      end = end,
+      step = if (is.null(step)) 1 else step,
+      CI = CI,
+      reliability = reliability
+    ))
   } else if (isTaylor(model)) {
     model <- model$model
   } else if (!inherits(model, "cnormModel")) {
@@ -666,12 +680,13 @@ predictNorm <-
 
       model <- model$model
     } else if (inherits(model, "cnormModel")) {
+      scM  <- model$scaleM %||% attributes(model)$scaleMean
+      scSD <- model$scaleSD %||% attributes(model)$scaleSD
       if (is.null(minNorm)) {
-        minNorm <- attributes(model)$scaleMean - (attributes(model)$scaleSD * 2.5)
+        minNorm <- scM - (scSD * 2.5)
       }
-
       if (is.null(maxNorm)) {
-        maxNorm <- attributes(model)$scaleMean + (attributes(model)$scaleSD * 2.5)
+        maxNorm <- scM + (scSD * 2.5)
       }
     } else {
       if (is.null(minNorm) || is.null(maxNorm)) {

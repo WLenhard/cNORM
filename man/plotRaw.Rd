@@ -31,7 +31,6 @@ regression line.
 Other plot:
 \code{\link[=compare]{compare()}},
 \code{\link[=plot.cnormBetaBinomial]{plot.cnormBetaBinomial()}},
-\code{\link[=plot.cnormBetaBinomial2]{plot.cnormBetaBinomial2()}},
 \code{\link[=plotDensity]{plotDensity()}},
 \code{\link[=plotDerivative]{plotDerivative()}},
 \code{\link[=plotNorm]{plotNorm()}},

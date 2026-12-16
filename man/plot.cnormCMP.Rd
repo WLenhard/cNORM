@@ -7,15 +7,15 @@
 \method{plot}{cnormCMP}(x, ...)
 }
 \arguments{
-\item{x}{A fitted model object of class "cnormCMP"}
+\item{x}{A fitted model object of class \code{"cnormCMP"}.}
 
-\item{...}{Additional arguments including age, score, weights, percentiles, points}
+\item{...}{Additional arguments including \code{age}, \code{score},
+\code{weights}, \code{percentiles}, \code{points}. If \code{age} and
+\code{score} are omitted, stored training data are used.}
 }
 \value{
-A ggplot object
+A \code{ggplot} object.
 }
 \description{
-The model-implied percentile curves are continuity-corrected quantiles, i.e., the
-inverse of the mid-p percentile rank used for the norm scores, so that they are
-directly comparable to the (interpolated) manifest percentiles.
+Plot CMP Model with Data and Percentile Lines
 }

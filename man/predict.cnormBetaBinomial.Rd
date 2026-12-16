@@ -2,56 +2,33 @@
 % Please edit documentation in R/betaBinomial.R
 \name{predict.cnormBetaBinomial}
 \alias{predict.cnormBetaBinomial}
-\title{Predict Norm Scores from Raw Scores}
+\alias{predict.cnormBetaBinomial2}
+\title{Predict Norm Scores from Raw Scores (Beta-Binomial model)}
 \usage{
 \method{predict}{cnormBetaBinomial}(object, ...)
+
+\method{predict}{cnormBetaBinomial2}(object, ...)
 }
 \arguments{
-\item{object}{A fitted model object of class 'cnormBetaBinomial' or
-'cnormBetaBinomial2'.}
+\item{object}{Fitted model object of class \code{"cnormBetaBinomial"} or
+\code{"cnormBetaBinomial2"}.}
 
-\item{...}{Additional arguments passed to the prediction method:
-\itemize{
-   \item age A numeric vector of ages, same length as score.
-   \item score A numeric vector of raw scores.
-   \item range The range of the norm scores in standard deviations.
-     Default is 3. Thus, scores in the range of +/- 3 standard
-     deviations are considered.
- }}
+\item{...}{Additional arguments: \code{age}, \code{score}, \code{newdata},
+\code{range} (default 3), and \code{type} (\code{"norm"}, \code{"z"},
+or \code{"percentile"}).}
 }
 \value{
-A numeric vector of norm scores (or percentiles, if no norm scale
-  was specified in the model). Missing, non-integer or out-of-range raw
-  scores yield \code{NA}.
+Numeric vector of norm scores, z-scores, or percentile ranks.
 }
 \description{
-This function calculates norm scores based on raw scores, age, and a
-fitted cnormBetaBinomial model.
-}
-\details{
-The function first predicts the alpha and beta parameters of the
-beta-binomial distribution for each unique age using the provided model.
-It then calculates the mid-p cumulative probability for each raw score
-given these parameters and converts these probabilities to the norm scale
-specified in the model. The distribution is computed only once per unique
-age value, which considerably speeds up predictions for grouped data.
-}
-\examples{
-\dontrun{
-# Assuming you have a fitted model named 'bb_model':
-model <- cnorm.betabinomial(ppvt$age, ppvt$raw)
-raw <- c(100, 121, 97, 180)
-ages <- c(7, 8, 9, 10)
-norm_scores <- predict(model, ages, raw)
-}
-
+Predict Norm Scores from Raw Scores (Beta-Binomial model)
 }
 \seealso{
 Other predict:
 \code{\link[=derivationTable]{derivationTable()}},
 \code{\link[=getNormCurve]{getNormCurve()}},
 \code{\link[=normTable.default]{normTable.default()}},
-\code{\link[=predict.cnormBetaBinomial2]{predict.cnormBetaBinomial2()}},
+\code{\link[=predict.cnorm]{predict.cnorm()}},
 \code{\link[=predict.cnormCMP]{predict.cnormCMP()}},
 \code{\link[=predict.cnormNormal]{predict.cnormNormal()}},
 \code{\link[=predict.cnormShash]{predict.cnormShash()}},

@@ -3,17 +3,103 @@ This file documents the development of the package as well as open issues or
 points for further improvements.
 
 
-## Version in 3.8.0
-Date: 05.10.2026 - in progress
+## Version 4.0.0
+Date: 16.12.2026
 
-### New features
-* New parametric family: the normal distribution
+This major revision aims at streamlining the grown code base and to unify the usage
+of the different modeling approaches by using formula noation and a `family` argument.
+The new `cnorm()` function serves as a single entry point for both distribution-free and
+parametric continuous norming. The package now supports six parametric families (Taylor, 
+Beta-binomial, Normal, CMP, Poisson, and SHASH) with consistent S3 methods for prediction, 
+plotting, diagnostics, and model comparison. The release also introduces automatic degree 
+selection via BIC and improved handling of descending scales. 
 
+### Major New Features
+* **Unified `cnorm()` formula & family interface:** `cnorm()` now serves as a single,
+  consistent entry point for both distribution-free and parametric continuous norming
+  using standard R formula notation (`raw ~ age`, `raw ~ group`, or `raw ~ 1` for
+  conventional norming) and a `family` parameter:
+  - `family = "poly"` (or `"taylor"`, default): Distribution-free Taylor polynomials
+  - `family = "betabinomial"` (or `"bb"`): Beta-binomial regression for bounded accuracy tests
+  - `family = "normal"` (or `"gaussian"`): Two-parameter Normal regression
+  - `family = "cmp"`: Conway-Maxwell-Poisson regression for count and speeded tests
+  - `family = "poisson"`: Poisson regression (equi-dispersed CMP with fixed `nu = 1`;
+    supports right-truncation via `max_score`)
+  - `family = "shash"`: Four-parameter Sinh-Arcsinh regression
+  Setting `autoselect = TRUE` inside `cnorm()` performs BIC-based automatic degree
+  selection across any parametric family. Family-specific arguments passed via `...`
+  are validated strictly, and `weights` can be passed as an unquoted column name in
+  `data` (like `lm()`), a column name string, or an external numeric vector. All
+  classical vector and positional calls (`cnorm(raw = ..., group = ...)`,
+  `cnorm.betabinomial()`, `cnorm.shash()`, `cnorm.cmp()`, `autoselect.*()`,
+  `taylorSwift()`) remain 100% backwards compatible.
+* **New Normal (Gaussian) parametric family:** Added `cnorm.normal()`,
+  `autoselect.normal()`, `normTable.normal()`, `diagnostics.normal()`, and
+  `predictMoments.cnormNormal()`, modeling location (`mu`) and log-scale (`log(sigma)`)
+  as polynomial functions of age (directly comparable via `AIC()` / `BIC()` to
+  `cnorm.shash()`).
+* **Descending scales (`descend = TRUE`) across all parametric families:** Support
+  for inverted raw-score scales (where lower raw scores represent higher performance,
+  such as error counts, symptom counts, or reaction/completion times) is now available
+  across `betabinomial`, `normal`, `cmp`, `poisson`, and `shash`, and is consistently
+  respected in `predict()`, `normTable()`, `plot()`, `plotNorm()`, `plotNormCurves()`,
+  `compare()`, and `diagnostics()`.
+* **Full S3 method parity across all 6 model classes:** All fitted models
+  (`cnorm`, `cnormBetaBinomial`, `cnormBetaBinomial2`, `cnormNormal`, `cnormShash`,
+  `cnormCMP`) now share the parent class `"cnormFit"`, store lightweight training data
+  (`$data`), and provide uniform implementations of:
+  - `predict()` (including new `predict.cnorm()`, `newdata` data-frame support,
+    zero-argument in-sample prediction, and `type = c("norm", "z", "percentile")` / `"raw"`)
+  - `coef()` and `vcov()` (named on the polynomial scale)
+  - `logLik()` and `nobs()` (enabling native base R `AIC()` and `BIC()` comparisons
+    across comparable families)
+  - `fitted()` and `residuals()` (exact normal z-residuals for continuous models,
+    Dunn & Smyth randomized quantile and mid-p z-residuals for discrete models, and
+    raw/z residuals for Taylor models)
+  - `print()` (added missing `print.cnormBetaBinomial()` and `print.cnormBetaBinomial2()`
+    methods and registered `print.cnormShash` and `print.cnormNormal`)
+  - Zero-argument `plot(m)`, `plotNorm(m)`, and `compare(m1, m2)` reusing stored
+    training data automatically.
 
-### Changes
-* Duplicated code removed
-* S3methods for cnormCMP added and generally enhanced S3method compatibility
-  of the package
+### Improvements & Internal Changes
+* **Shared parametric core (`R/parametric_core.R`):** Consolidated duplicated input
+  validation, scale resolution, NA-safe polynomial design matrices, Kelley true-score
+  confidence intervals, manifest fit diagnostics, ggplot2 percentile plotting, and
+  parallel BIC grid search (with automatic `devtools::load_all()` fallback), removing
+  over 2,000 lines of duplicated code.
+* **QR-orthogonalized optimization across all parametric models:** Extended the QR
+  orthogonal basis optimization (with exact back-transformation of MLEs, standard
+  errors, and variance-covariance matrices) from `cnorm.cmp()` to
+  `cnorm.betabinomial()` (modes 1 and 2), `cnorm.normal()`, and `cnorm.shash()`,
+  markedly improving numerical conditioning and convergence at higher polynomial degrees.
+* **`normTable()` and `diagnostics()` unification:** `normTable()` now accepts both
+  legacy `normTable(A, model, ...)` and model-first `normTable(model, A, ...)`
+  argument orders across all families. `diagnostics()` now also supports
+  distribution-free `cnorm` models.
+* Vectorized `weighted.quantile.inflation()` (eliminating quadratic reallocation)
+  and switched its fallback notice from `print()` to `message()`.
+
+### Bug Fixes
+* Fixed invalid L-BFGS-B `factr = 1e-8` defaults in `cnorm.shash()` and
+  `cnorm.normal()` (updated to `1e4`), preventing sub-machine-precision convergence
+  failures.
+* Fixed missing `cnormNormal` handling in `plotNormCurves()`, `plotDensity()`, and
+  `normTable.default()`, and forwarded `max_score` to `qcmp()` in `plotNormCurves()`.
+* Fixed a bug in `plotPercentiles()` where case weights were silently ignored when
+  computing manifest percentiles (`df$w` instead of the stored weight column).
+* Fixed `predictNorm()` failing to extract scale parameters when called directly on
+  an inner `cnormModel` object without explicit `minNorm` / `maxNorm`.
+* Added an internal `%||%` operator for full `R (>= 4.0.0)` compatibility in
+  `normTable.cmp()`.
+* Made `predictCoefficients_shash()` and `predictCoefficients_normal()` NA-safe and
+  consistent with likelihood predictor clamping, and added non-finite case filtering
+  to `plot.cnormShash()` and `plot.cnormNormal()`.
+* Fixed `diagnostics.shash()` and `diagnostics.normal()` overwriting the convergence
+  `$message` when `age` and `score` were omitted (now reported in `$note`), reported
+  scalar `$max_abs_gradient`, and prevented a single `NA` standard error from blanking
+  all SEs in `diagnostics.shash()`.
+* Cleaned up `NAMESPACE` imports and S3 registrations, updated package documentation
+  to `"_PACKAGE"`, and removed duplicate conflicting `@format` tags in `R/data.R`.
 
 
 ## Version in 3.7.0

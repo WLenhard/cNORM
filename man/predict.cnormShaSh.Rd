@@ -2,52 +2,32 @@
 % Please edit documentation in R/shash.R
 \name{predict.cnormShash}
 \alias{predict.cnormShash}
-\title{Predict Norm Scores from Raw Scores}
+\title{Predict Norm Scores from Raw Scores (SHASH model)}
 \usage{
 \method{predict}{cnormShash}(object, ...)
 }
 \arguments{
-\item{object}{A fitted model object of class 'cnormShash'.}
+\item{object}{A fitted model object of class \code{"cnormShash"}.}
 
-\item{...}{Additional arguments passed to the prediction method:
-\itemize{
-   \item age A numeric vector of ages, same length as score.
-   \item score A numeric vector of raw scores.
-   \item range The range of the norm scores in standard deviations. Default is 3.
-     Thus, scores in the range of +/- 3 standard deviations are considered.
- }}
+\item{...}{Additional arguments: \code{age}, \code{score}, \code{newdata},
+\code{range} (default 3), and \code{type} (\code{"norm"}, \code{"z"},
+or \code{"percentile"}).}
 }
 \value{
-A numeric vector of norm scores.
+Numeric vector of norm scores, z-scores, or percentile ranks.
 }
 \description{
-This function calculates norm scores based on raw scores, age, and a fitted cnormShash model.
-}
-\details{
-The function predicts the Sinh-Arcsinh (shash) distribution parameters (mu, sigma, epsilon, delta)
-for each age using the provided model. It then calculates the cumulative probability for each
-raw score given these parameters using the continuous shash distribution. Finally,
-it converts these probabilities to the norm scale specified in the model. Raw scores
-at the extreme floor or ceiling of the distribution are mapped to the boundary of the
-norm score range (mean +/- \code{range} standard deviations), not to the mean.
-}
-\examples{
-\dontrun{
-# Assuming you have a fitted model named 'shash_model':
-model <- cnorm.shash(children$age, children$score)
-raw_scores <- c(25.5, 30.2, 18.7, 45.3)
-ages <- c(7, 8, 9, 10)
-norm_scores <- predict(model, ages, raw_scores)
-}
-
+Calculates norm scores, z-scores, or percentile ranks from raw scores, age,
+and a fitted \code{cnormShash} model. Supports \code{(age, score)},
+\code{newdata}, or zero arguments (in-sample).
 }
 \seealso{
 Other predict:
 \code{\link[=derivationTable]{derivationTable()}},
 \code{\link[=getNormCurve]{getNormCurve()}},
 \code{\link[=normTable.default]{normTable.default()}},
+\code{\link[=predict.cnorm]{predict.cnorm()}},
 \code{\link[=predict.cnormBetaBinomial]{predict.cnormBetaBinomial()}},
-\code{\link[=predict.cnormBetaBinomial2]{predict.cnormBetaBinomial2()}},
 \code{\link[=predict.cnormCMP]{predict.cnormCMP()}},
 \code{\link[=predict.cnormNormal]{predict.cnormNormal()}},
 \code{\link[=predictNorm]{predictNorm()}},

@@ -17,7 +17,8 @@ autoselect.normal(
   parallel = TRUE,
   n_cores = NULL,
   plot = TRUE,
-  verbose = TRUE
+  verbose = TRUE,
+  descend = FALSE
 )
 }
 \arguments{
@@ -25,54 +26,30 @@ autoselect.normal(
 
 \item{weights}{Optional numeric vector of observation weights.}
 
-\item{max_mu, max_sigma}{Maximum polynomial degrees for the location (\eqn{\mu})
-and scale (\eqn{\sigma}) parameters. Defaults: \code{5, 3}.}
+\item{max_mu, max_sigma}{Maximum polynomial degrees (defaults: 5, 3).}
 
-\item{min_mu}{Minimum polynomial degree for \eqn{\mu} (default 1).}
-
-\item{min_sigma}{Minimum polynomial degree for \eqn{\sigma}. \code{0} (default)
-includes the homoscedastic (constant \eqn{\sigma}) model in the search.}
+\item{min_mu, min_sigma}{Minimum polynomial degrees (defaults: 1, 0).}
 
 \item{control}{Optional control list passed to \code{\link[stats]{optim}}.}
 
 \item{scale}{Norm scale (default \code{"T"}).}
 
-\item{parallel}{Logical; attempt parallel execution. Default \code{TRUE}.}
+\item{parallel}{Logical; attempt parallel execution (default \code{TRUE}).}
 
-\item{n_cores}{Number of cores. Defaults to all logical cores.}
+\item{n_cores}{Optional number of cores (defaults to logical cores minus one).}
 
-\item{plot}{Logical; plot the selected model. Default \code{TRUE}.}
+\item{plot}{Logical; plot the selected model (default \code{TRUE}).}
 
-\item{verbose}{Logical; print progress. Default \code{TRUE}.}
+\item{verbose}{Logical; print progress (default \code{TRUE}).}
+
+\item{descend}{Logical; descending raw-score scale (default \code{FALSE}).}
 }
 \value{
-The selected fitted \code{cnormNormal} model with an additional
-  element \code{$selection} containing:
-  \itemize{
-    \item \code{evaluated}: data frame of every combination tried, sorted by BIC.
-    \item \code{selected}: list with the chosen degrees and BIC.
-  }
+Selected \code{cnormNormal} model with \code{$selection} metadata.
 }
 \description{
-Selects the polynomial degrees for the two components of a
-\code{\link{cnorm.normal}} model (\eqn{\mu} and \eqn{\sigma}) by minimizing
-BIC over a full grid.
-}
-\details{
-A degree of \code{0} for \eqn{\sigma} represents a homoscedastic model with
-a constant (age-invariant) standard deviation estimated from the data.
-
-Parallel execution is attempted by default. If the workers cannot access
-the \pkg{cNORM} namespace, the function transparently falls back to
-sequential execution.
-}
-\examples{
-\dontrun{
-m <- autoselect.normal(elfe$group, elfe$raw)
-m$selection$evaluated
-summary(m, age = elfe$group, score = elfe$raw)
-}
-
+Selects polynomial degrees for \eqn{\mu} and \eqn{\sigma} in
+\code{\link{cnorm.normal}} by minimizing BIC over the candidate grid.
 }
 \seealso{
 \code{\link{cnorm.normal}}, \code{\link{autoselect.shash}}, \code{\link{autoselect.betabinomial}}

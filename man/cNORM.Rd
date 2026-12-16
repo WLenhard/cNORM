@@ -5,7 +5,7 @@
 \title{Continuous Norming}
 \usage{
 cnorm(
-  raw = NULL,
+  formula = NULL,
   group = NULL,
   age = NULL,
   width = NA,
@@ -20,87 +20,136 @@ cnorm(
   plot = TRUE,
   extensive = TRUE,
   averaging = FALSE,
-  minDip = 0.01
+  minDip = 0.01,
+  ...,
+  data = NULL,
+  family = c("poly", "taylor", "betabinomial", "normal", "cmp", "poisson", "shash"),
+  autoselect = FALSE,
+  raw = NULL
 )
 }
 \arguments{
-\item{raw}{Numeric vector of raw scores}
+\item{formula}{Optional model formula of the form \code{raw ~ age} (continuous
+norming) or \code{raw ~ 1} (conventional single-group norming, \code{family = "poly"}
+only). For backwards compatibility, passing a numeric vector as the first
+positional argument is still interpreted as \code{raw} (and a numeric second
+positional argument as \code{group}).}
 
-\item{group}{Numeric vector of grouping variable, e.g. grade. If no group
-or age variable is provided, conventional norming is applied.}
+\item{group}{Legacy vector interface: numeric vector of grouping variable (e.g., grade).
+If neither \code{group} nor \code{age} is provided, conventional norming is applied.}
 
-\item{age}{Numeric vector with chronological age. If used without `group`,
-please additionally specify `width`.}
+\item{age}{Legacy vector interface: numeric vector with chronological age. If used
+without \code{group} in \code{family = "poly"}, specify \code{width} for sliding
+window ranking (otherwise age is discretized automatically).}
 
-\item{width}{Size of the sliding window in case an age vector is used.}
+\item{width}{Size of the sliding window (\code{family = "poly"} only).}
 
-\item{weights}{Optional numeric vector of case weights for post-stratification.}
+\item{weights}{Optional numeric vector of case weights (or unquoted/quoted column
+name inside \code{data} when using \code{formula}) for post-stratification.}
 
-\item{scale}{Type of norm scale, either "T" (default), "IQ", "z" or
-"percentile" (= no transformation); a numeric vector with mean and SD can
-also be provided, e.g. `c(10, 3)` for Wechsler scale index points.}
+\item{scale}{Type of norm scale, either \code{"T"} (default), \code{"IQ"},
+\code{"z"}, or \code{"percentile"} (= no transformation, \code{family = "poly"} /
+\code{"betabinomial"}); a numeric vector of length 2 specifying mean and SD can
+also be provided, e.g., \code{c(10, 3)} for Wechsler scale index points.}
 
-\item{method}{Ranking method in case of ties; an integer index from 1
-(Blom 1958) through 7 (Yu & Huang 2001). Default is 4 (Rankit).}
+\item{method}{Ranking method in case of ties (\code{family = "poly"} only);
+integer from 1 (Blom 1958) through 7 (Yu & Huang 2001). Default is 4 (Rankit).}
 
-\item{descend}{If TRUE, inverts the ranking order so that higher raw scores
-receive lower norm scores (e.g. for error scores).}
+\item{descend}{If \code{TRUE}, inverts the ranking / percentile direction so that
+lower raw scores receive higher norm scores (e.g., error counts, symptom counts,
+or reaction times). Supported across all model families.}
 
-\item{k}{Power degree for the location dimension (max 6).}
+\item{k}{Power degree for the location dimension (\code{family = "poly"}, max 6).}
 
-\item{t}{Power degree for the age dimension (max 6).}
+\item{t}{Power degree for the age dimension (\code{family = "poly"}, max 6).}
 
-\item{terms}{If > 0, fix the model to this number of terms.}
+\item{terms}{If > 0, fixes the Taylor model to this number of terms (\code{family = "poly"}).}
 
-\item{R2}{Stopping criterion (adjusted R-squared) for model selection.}
+\item{R2}{Stopping criterion (adjusted R-squared) for Taylor model selection (\code{family = "poly"}).}
 
-\item{plot}{If TRUE (default), display percentile plot and report. Setting
-it to FALSE as well deactivates potential user interactions.}
+\item{plot}{If \code{TRUE} (default), displays a diagnostic percentile plot
+(and report for \code{family = "poly"}).}
 
-\item{extensive}{If TRUE (default), screen models for monotonic consistency.}
+\item{extensive}{If \code{TRUE} (default), screens Taylor models for monotonic
+consistency (\code{family = "poly"}).}
 
-\item{averaging}{If TRUE (default FALSE), apply BIC-weighted model averaging
-across the consistency-screened candidate models instead of selecting a
-single model. Requires \code{extensive = TRUE} and age-based norming.}
+\item{averaging}{If \code{TRUE} (default \code{FALSE}), applies BIC-weighted model
+averaging across consistency-screened Taylor candidates (\code{family = "poly"}).}
 
-\item{minDip}{Tolerance for monotonicity check. Allow small violations
-(default: .01 or 1% of the raw score range). Decrease e. g. to 1e-6
-for strict checking.}
+\item{minDip}{Tolerance for Taylor monotonicity check (default \code{0.01}, i.e., 1\%
+of the raw score range; \code{family = "poly"}).}
+
+\item{...}{Additional family-specific arguments forwarded and validated against the
+chosen parametric backend (e.g., \code{n} or \code{max_score}, \code{alpha},
+\code{beta}, \code{mode} for \code{"betabinomial"}; \code{mu_degree},
+\code{sigma_degree}, \code{epsilon_degree}, \code{delta_degree}, \code{delta}
+for \code{"shash"}; \code{mu_degree}, \code{nu_degree}, \code{nu}, \code{max_score},
+\code{max_terms}, \code{tol} for \code{"cmp"}/\code{"poisson"}; \code{mu_degree},
+\code{sigma_degree} for \code{"normal"}; \code{control}, or grid limits such as
+\code{max_mu}, \code{parallel}, \code{n_cores} when \code{autoselect = TRUE}).}
+
+\item{data}{Optional data frame containing the variables referenced in \code{formula}
+(and optionally \code{weights}).}
+
+\item{family}{Modeling family:
+\itemize{
+  \item \code{"poly"} (or \code{"taylor"}, default): Distribution-free Taylor
+    polynomials (\code{\link{bestModel}}).
+  \item \code{"betabinomial"} (or \code{"bb"}): Parametric beta-binomial
+    regression for bounded accuracy/item-count scores (\code{\link{cnorm.betabinomial}}).
+  \item \code{"normal"} (or \code{"gaussian"}): Parametric Normal regression
+    with polynomial mean and log-SD (\code{\link{cnorm.normal}}).
+  \item \code{"cmp"}: Conway-Maxwell-Poisson regression for count/speeded test
+    scores with over-, equi-, or under-dispersion (\code{\link{cnorm.cmp}}).
+  \item \code{"poisson"}: Poisson regression (equi-dispersed special case of CMP
+    with \code{nu = 1} fixed; supports \code{max_score} right-truncation).
+  \item \code{"shash"}: Sinh-Arcsinh four-parameter regression for skewed and
+    heavy-/light-tailed continuous scores (\code{\link{cnorm.shash}}).
+}}
+
+\item{autoselect}{Logical; for parametric families, if \code{TRUE}, runs
+BIC-based automatic degree selection (\code{\link{autoselect.betabinomial}},
+\code{\link{autoselect.normal}}, \code{\link{autoselect.cmp}}, or
+\code{\link{autoselect.shash}}). Ignored for \code{family = "poly"}, which
+performs automatic term selection by default when \code{terms = 0}.}
+
+\item{raw}{Legacy vector interface: numeric vector of raw scores.}
 }
 \value{
-cnorm object including the ranked raw data and the regression model.
+A fitted model object carrying both its family-specific S3 class
+  (\code{"cnorm"}, \code{"cnormBetaBinomial"}, \code{"cnormBetaBinomial2"},
+  \code{"cnormNormal"}, \code{"cnormCMP"}, or \code{"cnormShash"}) and the
+  shared parent class \code{"cnormFit"}, along with metadata fields \code{call},
+  \code{family}, \code{formula}, and \code{var_names}.
 }
 \description{
-Conducts continuous norming in one step and returns an object including ranked
-raw data and the continuous norming model. Please consult the function
-description of 'rankByGroup', 'rankBySlidingWindow' and 'bestModel' for specifics
-of the steps in the data preparation and modeling process. In addition to the
-raw scores, either provide
-\itemize{
- \item{a numeric vector for the grouping information (group)}
- \item{a numeric age vector and the width of the sliding window (age, width)}
-}
-for the ranking of the raw scores. You can
-adjust the grade of smoothing of the regression model by setting the k and terms
-parameter. In general, increasing k to more than 4 and the number of terms lead
-to a higher fit, while lower values lead to more smoothing. The power parameter
-for the age trajectory can be specified independently by 't'. If both parameters
-are missing, cnorm uses k = 5 and t = 3 by default.
+Unified entry point for continuous and conventional test norming. Supports both
+distribution-free Taylor polynomial modeling (\code{family = "poly"}, default) and
+parametric distributional modeling (\code{"betabinomial"}, \code{"normal"},
+\code{"cmp"}, \code{"poisson"}, and \code{"shash"}) using standard R formula
+notation (\code{raw ~ age} or \code{raw ~ group}), while remaining fully
+backwards compatible with the classical vector interface
+(\code{cnorm(raw = ..., group = ...)} or \code{cnorm(raw = ..., age = ..., width = ...)}).
 }
 \examples{
 \dontrun{
-# Conventional norming
-cnorm(raw = elfe$raw)
+# Unified formula interface across families
+m_poly <- cnorm(raw ~ group, data = elfe)
+m_win  <- cnorm(raw ~ age, data = ppvt, width = 1)
+m_conv <- cnorm(raw ~ 1, data = elfe)
+m_bb   <- cnorm(raw ~ group, data = elfe, family = "betabinomial", n = 28)
+m_norm <- cnorm(raw ~ age, data = ppvt, family = "normal", mu_degree = 3)
+m_cmp  <- cnorm(fluency ~ age, data = speed, family = "cmp", max_score = 75)
+m_pois <- cnorm(fluency ~ age, data = speed, family = "poisson", max_score = 75)
+m_sh   <- cnorm(raw ~ age, data = ppvt, family = "shash", mu_degree = 3)
 
-# Continuous norming via group
-m1 <- cnorm(raw = elfe$raw, group = elfe$group)
-
-# Continuous norming via continuous age + sliding window
-m2 <- cnorm(raw = ppvt$raw, age = ppvt$age, width = 1)
+# Legacy vector interface (fully preserved)
+m_leg1 <- cnorm(raw = elfe$raw, group = elfe$group)
+m_leg2 <- cnorm(raw = ppvt$raw, age = ppvt$age, width = 1)
 
 # Norm tables with confidence intervals
-normTable(c(2.125, 2.375, 2.625), m1, CI = .9, reliability = .95)
-rawTable (c(2.125, 2.375, 2.625), m1, CI = .9, reliability = .95)
+normTable(c(2.125, 2.375, 2.625), m_poly, CI = .9, reliability = .95)
+rawTable(c(2.125, 2.375, 2.625), m_poly, CI = .9, reliability = .95)
 }
 }
 \references{
@@ -108,13 +157,14 @@ rawTable (c(2.125, 2.375, 2.625), m1, CI = .9, reliability = .95)
   \item Gary, S. & Lenhard, W. (2021). In norming we trust. Diagnostica.
   \item Gary, S., Lenhard, W. & Lenhard, A. (2021). Modelling Norm Scores with the cNORM Package in R. Psych, 3(3), 501-521. https://doi.org/10.3390/psych3030033
   \item Gary, S., Lenhard, W., Lenhard, A., & Herzberg, D. (2023). A tutorial on automatic post-stratification and weighting in conventional and regression-based norming of psychometric tests. Behavior Research Methods. https://doi.org/10.3758/s13428-023-02207-0
-  \item Gary, S., Lenhard, A., Lenhard, W., & Herzberg, D. S. (2023). Reducing the Bias of Norm Scores in Non-Representative Samples: Weighting as an Adjunct to Continuous Norming Methods. Assessment, 30(8), 2491–2509. https://doi.org/10.1177/10731911231153832
-  \item Lenhard, A., Lenhard, W., Suggate, S. & Segerer, R. (2016). A continuous solution to the norming problem. Assessment, Online first, 1-14. doi:10.1177/1073191116656437
-  \item Lenhard, A., Lenhard, W., Gary, S. (2018). Continuous Norming (cNORM). The Comprehensive R Network, Package cNORM, available: https://CRAN.R-project.org/package=cNORM
-  \item Lenhard, A., Lenhard, W., Gary, S. (2019). Continuous norming of psychometric tests: A simulation study of parametric and semi-parametric approaches. PLoS ONE, 14(9),  e0222279. doi:10.1371/journal.pone.0222279
-  \item Lenhard, W., & Lenhard, A. (2020). Improvement of Norm Score Quality via Regression-Based Continuous Norming. Educational and Psychological Measurement(Online First), 1-33. https://doi.org/10.1177/0013164420928457
+  \item Gary, S., Lenhard, A., Lenhard, W., & Herzberg, D. S. (2023). Reducing the Bias of Norm Scores in Non-Representative Samples: Weighting as an Adjunct to Continuous Norming Methods. Assessment, 30(8), 2491-2509. https://doi.org/10.1177/10731911231153832
+  \item Lenhard, A., Lenhard, W., Suggate, S. & Segerer, R. (2016). A continuous solution to the norming problem. Assessment, 25(1), 112-125. doi:10.1177/1073191116656437
+  \item Lenhard, A., Lenhard, W., Gary, S. (2019). Continuous norming of psychometric tests: A simulation study of parametric and semi-parametric approaches. PLoS ONE, 14(9), e0222279. doi:10.1371/journal.pone.0222279
+  \item Lenhard, W., & Lenhard, A. (2021). Improvement of Norm Score Quality via Regression-Based Continuous Norming. Educational and Psychological Measurement, 81(2), 229-261. https://doi.org/10.1177/0013164420928457
 }
 }
 \seealso{
-rankByGroup, rankBySlidingWindow, computePowers, bestModel
+\code{\link{cnorm.betabinomial}}, \code{\link{cnorm.normal}},
+  \code{\link{cnorm.cmp}}, \code{\link{cnorm.shash}}, \code{\link{rankByGroup}},
+  \code{\link{rankBySlidingWindow}}, \code{\link{computePowers}}, \code{\link{bestModel}}
 }

@@ -2,8 +2,7 @@
 % Please edit documentation in R/betaBinomial.R
 \name{normTable.betabinomial}
 \alias{normTable.betabinomial}
-\title{Calculate Cumulative Probabilities, Density, Percentiles, and Z-Scores for
-Beta-Binomial Distribution}
+\title{Calculate Norm Tables for Beta-Binomial Distribution}
 \usage{
 normTable.betabinomial(
   model,
@@ -16,32 +15,23 @@ normTable.betabinomial(
 )
 }
 \arguments{
-\item{model}{The model, fitted with \code{\link{cnorm.betabinomial}}.}
+\item{model}{Fitted model of class \code{"cnormBetaBinomial"} or \code{"cnormBetaBinomial2"}.}
 
-\item{ages}{A numeric vector of age points at which to compute the tables.}
+\item{ages}{Numeric vector of age points.}
 
-\item{n}{The number of items resp. the maximum score.}
+\item{n}{Optional maximum score.}
 
-\item{m}{An optional stop criterion in table generation. Positive integer
-lower than n. Please note: The probabilities are always computed on the
-full support 0 to n; m only truncates the output table.}
+\item{m}{Optional output truncation bound (probabilities are still computed on 0:n).}
 
-\item{range}{The range of the norm scores in standard deviations.
-Default is 3. Thus, scores in the range of +/- 3 standard deviations
-are considered.}
+\item{range}{Range of norm scores in standard deviations (default 3).}
 
-\item{CI}{Confidence coefficient, ranging from 0 to 1, default .9.}
+\item{CI}{Confidence coefficient (0-1, default 0.9).}
 
-\item{reliability}{Reliability coefficient, ranging between 0 to 1.}
+\item{reliability}{Optional reliability coefficient (0-1) for Kelley CIs.}
 }
 \value{
-A list of data frames with columns: x, Px, Pcum, Percentile, z,
-  norm score and possibly confidence intervals.
+Named list of data frames (one per age).
 }
 \description{
-This function generates a norm table for specific ages based on the beta
-binomial regression model. In case a confidence coefficient (CI, default
-.9) and the reliability is specified, confidence intervals are computed
-for the true score estimates, including a correction for regression to
-the mean (Eid & Schmidt, 2012, p. 272).
+Generates norm tables for specific ages based on a fitted beta-binomial model.
 }

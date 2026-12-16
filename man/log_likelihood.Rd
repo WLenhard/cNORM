@@ -2,32 +2,25 @@
 % Please edit documentation in R/betaBinomial.R
 \name{log_likelihood}
 \alias{log_likelihood}
-\title{Calculate the negative log-likelihood for a beta binomial regression model}
+\title{Negative log-likelihood for beta-binomial mode 1 (mu/sigma normal approx.)}
 \usage{
 log_likelihood(params, X, Z, y, weights = NULL)
 }
 \arguments{
-\item{params}{A numeric vector containing all model parameters. The first
-n_beta elements are coefficients for the mean model, and the remaining
-elements are coefficients for the log-standard deviation model.}
+\item{params}{Parameter vector (mean coefs followed by log-sd coefs).}
 
-\item{X}{A matrix of predictors for the mean model.}
+\item{X}{Design matrix for mean.}
 
-\item{Z}{A matrix of predictors for the log-standard deviation model.}
+\item{Z}{Design matrix for log-sd.}
 
-\item{y}{A numeric vector of response values.}
+\item{y}{Standardized response vector.}
 
-\item{weights}{A numeric vector of weights for each observation
-(NULL = equal weights).}
+\item{weights}{Optional observation weights.}
 }
 \value{
-The negative log-likelihood of the model (large finite penalty
-  if non-finite).
+Negative log-likelihood scalar.
 }
 \description{
-This function computes the negative log-likelihood for a beta binomial
-regression model where both the mean and standard deviation are modeled
-as functions of predictors (mode 1, normal approximation on standardized
-scores).
+Negative log-likelihood for beta-binomial mode 1 (mu/sigma normal approx.)
 }
 \keyword{internal}

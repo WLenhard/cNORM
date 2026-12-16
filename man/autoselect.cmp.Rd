@@ -22,7 +22,8 @@ autoselect.cmp(
   plot = TRUE,
   verbose = TRUE,
   max_score = NULL,
-  warm_start = TRUE
+  warm_start = TRUE,
+  descend = FALSE
 )
 }
 \arguments{
@@ -30,79 +31,40 @@ autoselect.cmp(
 
 \item{weights}{Optional numeric vector of observation weights.}
 
-\item{max_mu, max_nu}{Maximum polynomial degrees for log(mu) and log(nu). Defaults: \code{4, 2}.}
+\item{max_mu, max_nu}{Maximum polynomial degrees (defaults: 4, 2).}
 
 \item{min_mu}{Minimum polynomial degree for log(mu) (default 1).}
 
-\item{min_nu}{Minimum degree for log(nu). \code{-1}: fixed nu is included in the search;
-\code{0} (default): constant estimated nu is the simplest candidate.}
+\item{min_nu}{Minimum degree for log(nu) (\code{-1} = fixed nu, \code{0} = constant nu, default 0).}
 
-\item{nu}{Value of the dispersion used whenever a candidate has a fixed nu (degree -1). Default 1.}
+\item{nu}{Fixed dispersion value used when degree is \code{-1} (default 1).}
 
-\item{control}{Optional control list passed to \code{\link[stats]{optim}}.}
+\item{control}{Optional control list for \code{\link[stats]{optim}}.}
 
 \item{scale}{Norm scale (default \code{"T"}).}
 
 \item{max_terms, tol}{Passed to \code{\link{cnorm.cmp}}.}
 
-\item{parallel}{Logical; attempt parallel execution. Default \code{TRUE}.}
+\item{parallel}{Logical; attempt parallel execution (default \code{TRUE}).}
 
-\item{n_cores}{Number of cores. Defaults to the number of logical cores minus one.}
+\item{n_cores}{Optional core count (defaults to logical cores minus one).}
 
-\item{plot}{Logical; plot the selected model. Default \code{TRUE}.}
+\item{plot}{Logical; plot selected model (default \code{TRUE}).}
 
-\item{verbose}{Logical; print progress. Default \code{TRUE}.}
+\item{verbose}{Logical; print progress (default \code{TRUE}).}
 
-\item{max_score}{Optional ceiling for a right-truncated model, see \code{\link{cnorm.cmp}}.}
+\item{max_score}{Optional ceiling for right-truncation.}
 
-\item{warm_start}{Logical; start each fit from the solution of the next lower degree
-of mu. Default \code{TRUE}.}
+\item{warm_start}{Logical; warm-start along mu chains (default \code{TRUE}).}
+
+\item{descend}{Logical; descending raw-score scale (default \code{FALSE}).}
 }
 \value{
-The selected fitted \code{cnormCMP} model with an additional
-  element \code{$selection} containing:
-  \itemize{
-    \item \code{evaluated}: data frame of every combination tried, sorted by BIC, with
-      the columns \code{status}, \code{at_bound}, \code{n_warnings} and \code{message}.
-    \item \code{warnings}: named list with the warnings of each candidate.
-    \item \code{selected}: list with the chosen degrees and BIC.
-  }
+Selected \code{cnormCMP} model with \code{$selection} metadata.
 }
 \description{
-Selects the polynomial degrees for the two components of a
-\code{\link{cnorm.cmp}} model (\eqn{\mu}, \eqn{\nu}) by minimizing BIC over a full grid.
-}
-\details{
-The degree for \eqn{\nu} has three kinds of values: \code{-1} fixes the dispersion at the
-value given in \code{nu} (\code{nu_degree = NULL} in \code{cnorm.cmp}; \code{nu = 1} is the
-Poisson model), \code{0} estimates a constant dispersion, and values >= 1 let the
-dispersion vary with age.
-
-\strong{Selection rule.} Candidates that converged and whose log(nu) predictor stays
-inside its admissible range at all observed ages ("clean" candidates) are preferred:
-the clean candidate with the lowest BIC is selected. Only if no clean candidate exists,
-the best of the remaining candidates (non-converged or at the nu boundary) is selected
-and a warning is issued. Warnings of the individual fits are collected in
-\code{$selection$evaluated} instead of being discarded.
-
-\strong{Warm starts.} With \code{warm_start = TRUE} (default), each fit starts from the
-solution of the next lower degree of mu (same degree of nu), which is faster and more
-reliable. Parallelization is then done across the degrees of nu (one chain per degree).
-With \code{warm_start = FALSE}, all candidates are fitted independently and in parallel.
-
-Parallel execution is attempted by default. If the workers cannot access
-the \pkg{cNORM} namespace, the function transparently falls back to sequential execution.
-}
-\examples{
-\dontrun{
-m <- autoselect.cmp(speeded$age, speeded$raw)
-m$selection$evaluated
-summary(m, age = speeded$age, score = speeded$raw)
-
-# Include the Poisson model (nu fixed at 1) as a candidate
-m <- autoselect.cmp(speeded$age, speeded$raw, min_nu = -1)
-}
-
+Selects polynomial degrees for \eqn{\mu} and \eqn{\nu} in
+\code{\link{cnorm.cmp}} by minimizing BIC over a candidate grid.
 }
 \seealso{
 \code{\link{cnorm.cmp}}, \code{\link{autoselect.shash}}

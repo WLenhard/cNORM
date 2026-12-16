@@ -13,58 +13,35 @@ cnorm.betabinomial2(
   beta_degree = 3,
   control = NULL,
   scale = "T",
-  plot = TRUE
+  plot = TRUE,
+  descend = FALSE
 )
 }
 \arguments{
-\item{age}{A numeric vector of predictor values (e.g., age).}
+\item{age}{Numeric predictor vector.}
 
-\item{score}{A numeric vector of response values.}
+\item{score}{Numeric response vector.}
 
-\item{n}{The maximum score (number of trials in the beta-binomial
-distribution). If NULL, max(score) is used.}
+\item{n}{Maximum score / number of trials.}
 
-\item{weights}{A numeric vector of weights for each observation.
-Default is NULL (equal weights).}
+\item{weights}{Optional observation weights.}
 
-\item{alpha_degree}{Integer specifying the degree of the polynomial for
-the alpha model. Default is 3.}
+\item{alpha_degree}{Polynomial degree for log(alpha) (default 3).}
 
-\item{beta_degree}{Integer specifying the degree of the polynomial for
-the beta model. Default is 3.}
+\item{beta_degree}{Polynomial degree for log(beta) (default 3).}
 
-\item{control}{A list of control parameters to be passed to the
-\code{optim} function (method "L-BFGS-B"). Any parameters not specified
-are filled with adaptive defaults based on problem size.}
+\item{control}{Optional control list for \code{\link[stats]{optim}}.}
 
-\item{scale}{Type of norm scale, either "T" (default), "IQ", "z" or a
-double vector with the mean and standard deviation.}
+\item{scale}{Norm scale specification (default \code{"T"}).}
 
-\item{plot}{Logical indicating whether to plot the model. Default is TRUE.}
+\item{plot}{Logical; display percentile plot (default \code{TRUE}).}
+
+\item{descend}{Logical; descending raw-score scale (default \code{FALSE}).}
 }
 \value{
-A list of class "cnormBetaBinomial2" containing:
-  \item{alpha_est}{Estimated coefficients for the alpha model}
-  \item{beta_est}{Estimated coefficients for the beta model}
-  \item{se}{Standard errors of the estimated coefficients}
-  \item{alpha_degree}{Degree of the polynomial for the alpha model}
-  \item{beta_degree}{Degree of the polynomial for the beta model}
-  \item{result}{Full result from the optimization procedure}
+Object of class \code{c("cnormBetaBinomial2", "cnormFit")}.
 }
 \description{
-This function fits a beta-binomial regression model where both the alpha
-and beta parameters of the beta-binomial distribution are modeled as
-polynomial functions of the predictor variable (typically age). While
-'cnorm.betabinomial1' fits a beta-binomial model on the basis of \eqn{\mu}
-and \eqn{\sigma}, this function fits the model directly on the basis of
-\eqn{\alpha} and \eqn{\beta}. This is the recommended default approach
-(see \code{\link{cnorm.betabinomial}}).
-}
-\details{
-The function standardizes the input variables, fits polynomial models for
-both the alpha and beta parameters, and uses maximum likelihood estimation
-with analytic (digamma-based) gradients to find the optimal parameters.
-The optimization is performed using the L-BFGS-B method with parameter
-bounds to prevent numerical issues.
+Fit a beta-binomial regression model for continuous norming (mode 2)
 }
 \keyword{internal}

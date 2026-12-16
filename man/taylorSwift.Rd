@@ -2,10 +2,10 @@
 % Please edit documentation in R/cNORM.R
 \name{taylorSwift}
 \alias{taylorSwift}
-\title{Swiftly compute Taylor regression models for distribution free continuous norming}
+\title{Swiftly compute Taylor regression models for distribution-free continuous norming}
 \usage{
 taylorSwift(
-  raw = NULL,
+  formula = NULL,
   group = NULL,
   age = NULL,
   width = NA,
@@ -20,103 +20,119 @@ taylorSwift(
   plot = TRUE,
   extensive = TRUE,
   averaging = FALSE,
-  minDip = 0.01
+  minDip = 0.01,
+  ...,
+  data = NULL,
+  family = c("poly", "taylor", "betabinomial", "normal", "cmp", "poisson", "shash"),
+  autoselect = FALSE,
+  raw = NULL
 )
 }
 \arguments{
-\item{raw}{Numeric vector of raw scores}
+\item{formula}{Optional model formula of the form \code{raw ~ age} (continuous
+norming) or \code{raw ~ 1} (conventional single-group norming, \code{family = "poly"}
+only). For backwards compatibility, passing a numeric vector as the first
+positional argument is still interpreted as \code{raw} (and a numeric second
+positional argument as \code{group}).}
 
-\item{group}{Numeric vector of grouping variable, e. g. grade. If no group
-or age variable is provided, conventional norming is applied}
+\item{group}{Legacy vector interface: numeric vector of grouping variable (e.g., grade).
+If neither \code{group} nor \code{age} is provided, conventional norming is applied.}
 
-\item{age}{Numeric vector with chronological age, please additionally specify
-width of window}
+\item{age}{Legacy vector interface: numeric vector with chronological age. If used
+without \code{group} in \code{family = "poly"}, specify \code{width} for sliding
+window ranking (otherwise age is discretized automatically).}
 
-\item{width}{Size of the sliding window in case an age vector is used}
+\item{width}{Size of the sliding window (\code{family = "poly"} only).}
 
-\item{weights}{Vector or variable name in the dataset with weights for each
-individual case. It can be used to compensate for moderate imbalances due to
-insufficient norm data stratification. Weights should be numerical and positive.}
+\item{weights}{Optional numeric vector of case weights (or unquoted/quoted column
+name inside \code{data} when using \code{formula}) for post-stratification.}
 
-\item{scale}{type of norm scale, either T (default), IQ, z or percentile (= no
-transformation); a double vector with the mean and standard deviation can as
-well, be provided f. e. c(10, 3) for Wechsler scale index points}
+\item{scale}{Type of norm scale, either \code{"T"} (default), \code{"IQ"},
+\code{"z"}, or \code{"percentile"} (= no transformation, \code{family = "poly"} /
+\code{"betabinomial"}); a numeric vector of length 2 specifying mean and SD can
+also be provided, e.g., \code{c(10, 3)} for Wechsler scale index points.}
 
-\item{method}{Ranking method in case of bindings, please provide an index,
-choosing from the following methods: 1 = Blom (1958), 2 = Tukey (1949),
-3 = Van der Warden (1952), 4 = Rankit (default), 5 = Levenbach (1953),
-6 = Filliben (1975), 7 = Yu & Huang (2001)}
+\item{method}{Ranking method in case of ties (\code{family = "poly"} only);
+integer from 1 (Blom 1958) through 7 (Yu & Huang 2001). Default is 4 (Rankit).}
 
-\item{descend}{ranking order (default descent = FALSE): inverses the
-ranking order with higher raw scores getting lower norm scores; relevant
-for example when norming error scores, where lower scores mean higher
-performance}
+\item{descend}{If \code{TRUE}, inverts the ranking / percentile direction so that
+lower raw scores receive higher norm scores (e.g., error counts, symptom counts,
+or reaction times). Supported across all model families.}
 
-\item{k}{The power constant. Higher values result in more detailed approximations
-but have the danger of over-fit (max = 6). If not set, it uses t and if both
-parameters are NULL, k is set to 5.}
+\item{k}{Power degree for the location dimension (\code{family = "poly"}, max 6).}
 
-\item{t}{The age power parameter (max = 6). If not set, it uses k and if both
-parameters are NULL, k is set to 3, since age trajectories are most often well
-captured by cubic polynomials.}
+\item{t}{Power degree for the age dimension (\code{family = "poly"}, max 6).}
 
-\item{terms}{Selection criterion for model building. The best fitting model with
-this number of terms is used}
+\item{terms}{If > 0, fixes the Taylor model to this number of terms (\code{family = "poly"}).}
 
-\item{R2}{Adjusted R square as a stopping criterion for the model building
-(default R2 = 0.99)}
+\item{R2}{Stopping criterion (adjusted R-squared) for Taylor model selection (\code{family = "poly"}).}
 
-\item{plot}{Default TRUE; plots the regression model and prints reportSetting
-it to FALSE as well deactivates potential user interactions.}
+\item{plot}{If \code{TRUE} (default), displays a diagnostic percentile plot
+(and report for \code{family = "poly"}).}
 
-\item{extensive}{If TRUE, screen models for consistency and - if possible, exclude inconsistent ones}
+\item{extensive}{If \code{TRUE} (default), screens Taylor models for monotonic
+consistency (\code{family = "poly"}).}
 
-\item{averaging}{If TRUE (default FALSE), apply BIC-weighted model averaging
-across the consistency-screened candidate models instead of selecting a
-single model. Requires \code{extensive = TRUE} and age-based norming.}
+\item{averaging}{If \code{TRUE} (default \code{FALSE}), applies BIC-weighted model
+averaging across consistency-screened Taylor candidates (\code{family = "poly"}).}
 
-\item{minDip}{Tolerance for monotonicity check. Allow small violations
-(default: .01 or 1% of the raw score range). Decrease e. g. to 1e-6
-for strict checking.}
+\item{minDip}{Tolerance for Taylor monotonicity check (default \code{0.01}, i.e., 1\%
+of the raw score range; \code{family = "poly"}).}
+
+\item{...}{Additional family-specific arguments forwarded and validated against the
+chosen parametric backend (e.g., \code{n} or \code{max_score}, \code{alpha},
+\code{beta}, \code{mode} for \code{"betabinomial"}; \code{mu_degree},
+\code{sigma_degree}, \code{epsilon_degree}, \code{delta_degree}, \code{delta}
+for \code{"shash"}; \code{mu_degree}, \code{nu_degree}, \code{nu}, \code{max_score},
+\code{max_terms}, \code{tol} for \code{"cmp"}/\code{"poisson"}; \code{mu_degree},
+\code{sigma_degree} for \code{"normal"}; \code{control}, or grid limits such as
+\code{max_mu}, \code{parallel}, \code{n_cores} when \code{autoselect = TRUE}).}
+
+\item{data}{Optional data frame containing the variables referenced in \code{formula}
+(and optionally \code{weights}).}
+
+\item{family}{Modeling family:
+\itemize{
+  \item \code{"poly"} (or \code{"taylor"}, default): Distribution-free Taylor
+    polynomials (\code{\link{bestModel}}).
+  \item \code{"betabinomial"} (or \code{"bb"}): Parametric beta-binomial
+    regression for bounded accuracy/item-count scores (\code{\link{cnorm.betabinomial}}).
+  \item \code{"normal"} (or \code{"gaussian"}): Parametric Normal regression
+    with polynomial mean and log-SD (\code{\link{cnorm.normal}}).
+  \item \code{"cmp"}: Conway-Maxwell-Poisson regression for count/speeded test
+    scores with over-, equi-, or under-dispersion (\code{\link{cnorm.cmp}}).
+  \item \code{"poisson"}: Poisson regression (equi-dispersed special case of CMP
+    with \code{nu = 1} fixed; supports \code{max_score} right-truncation).
+  \item \code{"shash"}: Sinh-Arcsinh four-parameter regression for skewed and
+    heavy-/light-tailed continuous scores (\code{\link{cnorm.shash}}).
+}}
+
+\item{autoselect}{Logical; for parametric families, if \code{TRUE}, runs
+BIC-based automatic degree selection (\code{\link{autoselect.betabinomial}},
+\code{\link{autoselect.normal}}, \code{\link{autoselect.cmp}}, or
+\code{\link{autoselect.shash}}). Ignored for \code{family = "poly"}, which
+performs automatic term selection by default when \code{terms = 0}.}
+
+\item{raw}{Legacy vector interface: numeric vector of raw scores.}
 }
 \value{
-cnorm object including the ranked raw data and the regression model
+A fitted \code{cnorm} object including the ranked raw data and the
+  regression model.
 }
 \description{
-Conducts distribution free continuous norming and aims to find a fitting model. Raw data are modelled as a Taylor polynomial
-of powers of age and location and their interactions. In addition to the
-raw scores, either provide a numeric vector for the grouping information (group)
-for the ranking of the raw scores. You can adjust the grade of smoothing of the regression model by setting the k, t and terms
-parameter. In general, increasing k and t leads to a higher fit, while lower values lead to more smoothing. If both parameters
-are missing, taylorSwift uses k = 5 and t = 3 by default.
+Alias for \code{\link{cnorm}} (defaulting to \code{family = "poly"}). Conducts
+distribution-free continuous norming by modeling raw data as a Taylor polynomial
+of powers of age and location and their interactions.
 }
 \examples{
 \dontrun{
-# Using this function with the example dataset 'ppvt'
-# You can use the 'getGroups()' function to set up grouping variable in case,
-# you have a continuous age variable.
-model <- taylorSwift(raw = ppvt$raw, group = ppvt$group)
-
-# return norm tables including 90\% confidence intervals for a
-# test with a reliability of r = .85; table are set to mean of quartal
-# in grade 3 (children completed 2 years of schooling)
+model <- taylorSwift(raw ~ group, data = ppvt)
 normTable(c(5, 15), model, CI = .90, reliability = .95)
-
-# ... or instead of raw scores for norm scores, the other way round
 rawTable(c(8, 12), model, CI = .90, reliability = .95)
 }
 }
-\references{
-\enumerate{
-  \item Gary, S. & Lenhard, W. (2021). In norming we trust. Diagnostica.
-  \item Gary, S., Lenhard, W. & Lenhard, A. (2021). Modelling Norm Scores with the cNORM Package in R. Psych, 3(3), 501-521. https://doi.org/10.3390/psych3030033
-  \item Lenhard, A., Lenhard, W., Suggate, S. & Segerer, R. (2016). A continuous solution to the norming problem. Assessment, Online first, 1-14. doi:10.1177/1073191116656437
-  \item Lenhard, A., Lenhard, W., Gary, S. (2018). Continuous Norming (cNORM). The Comprehensive R Network, Package cNORM, available: https://CRAN.R-project.org/package=cNORM
-  \item Lenhard, A., Lenhard, W., Gary, S. (2019). Continuous norming of psychometric tests: A simulation study of parametric and semi-parametric approaches. PLoS ONE, 14(9),  e0222279. doi:10.1371/journal.pone.0222279
-  \item Lenhard, W., & Lenhard, A. (2020). Improvement of Norm Score Quality via Regression-Based Continuous Norming. Educational and Psychological Measurement(Online First), 1-33. https://doi.org/10.1177/0013164420928457
-
-}
-}
 \seealso{
-rankByGroup, rankBySlidingWindow, computePowers, bestModel
+\code{\link{cnorm}}, \code{\link{rankByGroup}},
+  \code{\link{rankBySlidingWindow}}, \code{\link{computePowers}},
+  \code{\link{bestModel}}
 }

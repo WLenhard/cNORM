@@ -9,7 +9,7 @@ cnorm.cv(
   formula = NULL,
   repetitions = 5,
   norms = TRUE,
-  min = 4,
+  min = 1,
   max = 20,
   cv = "full",
   pCutoff = NULL,
