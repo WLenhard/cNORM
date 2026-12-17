@@ -61,7 +61,7 @@ The data fitting is performed using numerical optimization techniques, specifica
 
 
 # Prerequisites
-To our knowledge, it has not yet been systematically investigated empirically under which circumstances the beta-binomial distribution yields the best results and when distribution-free modeling should be preferred. Nevertheless, there are some requirements that should be fulfilled if you want to use the beta-binomial distribution when modeling your data with the cNORM package.
+To our knowledge, it has not yet been systematically investigated empirically under which circumstances the beta-binomial distribution yields the best results and when distribution-free modeling should be preferred. Our own simulations (under review) indicate that in the case of 1PL IRT scales, beta-binomial modeling yields the best fit. There are some requirements that should be fulfilled if you want to use the beta-binomial distribution when modeling your data with the cNORM package.
 
 
 
@@ -104,12 +104,15 @@ We will initially conduct the modeling without stratification or weighting.
 To fit the beta-binomial distribution to the data, we employ the 'cnorm.betabinomial()' function. You have to specify the variables 'age' for the explanatory variable and 'score' for the raw score to be modeled. Additionally, it is necessary to indicate the number of items, which for the PPVT-4, is 228. Note that it is important to employ the actual number of items here, not the maximum score achieved. 
 
 ```{r fig1, fig.height = 4, fig.width = 7}
-# Models the data across a continuos explanatroy variable such as age,
+# Models the data across a continuos explanatory variable such as age,
 # thereby assuming that the raw scores follow a beta-binomial distribution
-# at a given age level. Use autoselect.betabinomial (same syntax) to find
+# at a given age level. Use autoselect.betabinomial to find
 # the model with the lowest BIC automatically.
+#
+# The family parameter sets the type of distribution.
 
-model.betabinomial <- cnorm.betabinomial(age = ppvt$age, score = ppvt$raw, n = 228)
+model.betabinomial <- cnorm(raw ~ age, data = ppvt,
+                            family = "betabinomial", n = 228)
 ```
 
 Fit indices can be obtained using the 'diagnostic.betabinomial()' function or the 'summary()' function. If the age variable and raw score variable are additionally specified, the output will also include R2, RMSE, and bias in relation to the observed data. 
@@ -117,10 +120,10 @@ Fit indices can be obtained using the 'diagnostic.betabinomial()' function or th
 ```{r}
 # Provides fit indices
 
-diagnostics.betabinomial(model.betabinomial, age = ppvt$age, score = ppvt$raw)
+diagnostics(model.betabinomial, age = ppvt$age, score = ppvt$raw)
 ```
 
-By default, the function fits a third-degree polynomial for both $\alpha$ and $\beta$. However, you can also specify the degrees of the polynomials yourself. Use the parameters 'alpha' and 'beta' for this purpose. When the 'mode' parameter of the function is set to 1, the adjustment is performed using the parameters for mean and standard deviation ($\mu$ and $\sigma$) instead of $\alpha$ and $\beta$. If the number of items is not specified using the 'n' parameter, the function will use the maximum raw score (which we do not recommend). For an automatic selection of the model, you can use the autoselect.betabinomial function (and for shash accordingly autoselect.shah), which applies a full grid search for the model with the lowest BIC.
+By default, the function fits a third-degree polynomial for both $\alpha$ and $\beta$. However, you can also specify the degrees of the polynomials yourself. Use the parameters 'alpha' and 'beta' for this purpose. If the number of items is not specified using the 'n' parameter, the function will use the maximum raw score (which we do not recommend). For an automatic selection of the model, you can use the autoselect.betabinomial function (and for shash accordingly autoselect.shah), which applies a full grid search for the model with the lowest BIC.
 
 Norm scores are returned as T-scores by default, but IQ scores, z-scores, percentiles, or customized norm scores specified by a vector 'c(M, SD)' are also possible.
 
@@ -148,7 +151,9 @@ margins <- data.frame(variables = c("sex", "sex",
                     levels = c(1, 2, 0, 1),
                     share = c(.52, .48, .7, .3))
 weights <- computeWeights(ppvt, margins)
-model_weighted <- cnorm.betabinomial(ppvt$age, ppvt$raw, weights = weights)
+model_weighted <- cnorm(raw ~ age, data = ppvt,
+                        family = "betabinomial", n = 228, 
+                        weights = weights)
 
 ```
 
@@ -165,8 +170,8 @@ Norm tables can be generated using the 'normTable.betabinomial()' function. This
 # Generates norm tables for age 14.25 and 14.75 and computes 95%-confidence
 # intervals with a reliability of .97.
 
-tables <- normTable.betabinomial(model.betabinomial, c(14.25, 14.75), CI = .95, reliability = .97)
-head(tables[[1]]) # head is used to show only the first few rows of the table
+tables <- normTable(model.betabinomial, c(14.25, 14.75), CI = .95, reliability = .97)
+tail(tables[[1]], n = 20) # shows the last 20 rows of the table
 ```
 
 These norm tables provide the raw scores (x), their probabilities (Px), cumulative probabilities (Pcum), percentiles, z-scores, and norm scores (in this case, T-scores) and in this specific case the confidence intervals for the norm score and the percentiles for each age. This allows for the interpretation of an individual's raw score in relation to their age group.
@@ -208,24 +213,27 @@ Our results demonstrate that parametric continuous norming with beta-binomial di
 
 # Choosing a Model Family
 
-`cNORM` offers one semi-parametric, distribution-free approach and three parametric families. Each is tailored to a particular kind of test data.
+`cNORM` offers one semi-parametric, distribution-free approach and three parametric families. Each is tailored to a particular kind of test data. The type of distribution is provided to the cnorm function via the `family` parameter, e. g. `family = "cmp"`.
 
-| | Distribution-free (Taylor) | Beta-binomial | CMP | SHASH |
-| :--- | :--- | :--- | :--- | :--- |
-| **Score scale** | Continuous or discrete | Integer, $0 \le y \le n$ | Integer, $y \ge 0$ | Continuous, $y \in \mathbb{R}$ |
-| **Typical tests** | General ability and achievement | Power and accuracy tests | Speeded tests, rate tasks | Continuous measures, response times |
-| **Upper bound** | Post-hoc clipping to $[minRaw, maxRaw]$ | Natural bound ($n$ items) | Open-ended, or truncated via `max_score` | None |
-| **Distributional shape** | Any (empirical) | Binomial with beta mixing | Over-, equi- or under-dispersed | Skewed, light or heavy tails |
-| **Main strength** | Maximum flexibility | Respects fixed item numbers | Models the dispersion directly | Handles negative and uncentred scores |
-| **Function** | `cnorm()` | `cnorm.betabinomial()` | `cnorm.cmp()` | `cnorm.shash()` |
+| | Distribution-free (Taylor) | Beta-binomial | CMP | SHASH | Normal |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Score scale** | Continuous or discrete | Integer, $0 \le y \le n$ | Integer, $y \ge 0$ | Continuous, $y \in \mathbb{R}$ |  Continuous or discrete |
+| **Typical tests** | General ability and achievement | Power and accuracy tests | Speeded tests, rate tasks | Continuous measures, response times | General ability and achievement |
+| **Upper bound** | Post-hoc clipping to $[minRaw, maxRaw]$ | Natural bound ($n$ items) | Open-ended, or truncated via `max_score` | None | None |
+| **Distributional shape** | Any (empirical) | Binomial with beta mixing | Over-, equi- or under-dispersed | Skewed, light or heavy tails | Normal, naive baseline model |
+| **Main strength** | Maximum flexibility | Respects fixed item numbers | Models the dispersion directly | Handles negative and uncentred scores | most parsimonuous |
+| **Family** | `taylor`, `poly`, default | `betabinomial`, `bb` | `cmp` | `normal` | `gaussian`, `normal` |
 
-**Distribution-free models** (`cnorm()`; Lenhard et al., 2018) are the choice when flexibility matters most: the data show irregular features that no standard family captures, you prefer not to assume a distribution, or the relationship between person location and age changes irregularly. Because bivariate polynomials can invert in extreme regions, always inspect `checkConsistency()` and `plotPercentiles()`. Parametric models cannot produce crossing percentile curves by construction.
+**Distribution-free models** (Lenhard et al., 2018) are the choice when flexibility matters most: the data show irregular features that no standard family captures, you prefer not to assume a distribution, or the relationship between person location and age changes irregularly. Because bivariate polynomials can invert in extreme regions, always inspect `checkConsistency()` and `plot(model, "percentiles")`. Parametric models cannot produce crossing percentile curves by construction.
 
-**Beta-binomial models** (`cnorm.betabinomial()`) suit unspeeded power and accuracy tests in which the raw score is the number of correct responses among $n$ items. They respect the fixed ceiling and handle floor and ceiling effects naturally. Sum scores of Rasch-type tests are approximately beta-binomial, which makes the model a good working description rather than an exact one.
+**Beta-binomial models** suit unspeeded power and accuracy tests in which the raw score is the number of correct responses among $n$ items. They respect the fixed ceiling and handle floor and ceiling effects naturally. Sum scores of Rasch-type tests are approximately beta-binomial, which makes the model a good working description rather than an exact one.
 
-**CMP models** (`cnorm.cmp()`) suit speeded tests whose raw score counts the units processed within a time limit, such as cancellation tasks, coding, symbol search or reading fluency. They model the dispersion as an age-dependent parameter instead of assuming it, covering under- and over-dispersion alike. If the test has a hard maximum score, set `max_score`. One limitation deserves mention: for large $\mu$, the skewness of a CMP distribution is approximately $1/\sqrt{\mu\nu}$, i.e., the shape is nearly determined by mean and variance. If skewness and kurtosis vary independently across age, SHASH or the distribution-free approach are more flexible.
+**CMP models** suit speeded tests whose raw score counts the units processed within a time limit, such as cancellation tasks, coding, symbol search or reading fluency. They model the dispersion as an age-dependent parameter instead of assuming it, covering under- and over-dispersion alike. If the test has a hard maximum score, set `max_score`. One limitation deserves mention: for large $\mu$, the skewness of a CMP distribution is approximately $1/\sqrt{\mu\nu}$, i.e., the shape is nearly determined by mean and variance. If skewness and kurtosis vary independently across age, SHASH or the distribution-free approach are more flexible.
 
-**SHASH models** (`cnorm.shash()`) suit continuous raw scores: decimals, response times, physical measurements, or difference scores that can be negative. Four smooth age trajectories (location, scale, skewness and tail weight) describe the whole conditional distribution, which is parsimonious and flexible at the same time, and lets asymmetry and tail weight change across development.
+**SHASH models** suit continuous raw scores: decimals, response times, physical measurements, or difference scores that can be negative. Four smooth age trajectories (location, scale, skewness and tail weight) describe the whole conditional distribution, which is parsimonious and flexible at the same time, and lets asymmetry and tail weight change across development.
+
+**Normal models** are a parsimonuous baseline. In case of normally distributed data across the complete age range, they might fit well, but usually other distribution families are a better choice.
+
 
 ### Empirical Model Evaluation
 

@@ -91,7 +91,7 @@ We demonstrate Sinh-Arcsinh (shash) modeling using the PPVT-4 vocabulary develop
 ```{r fig1, fig.height = 4, fig.width = 7}
 # Fit shash model with custom settings
 # The function automatically displays percentile plots
-model.shash <- cnorm.shash(age = ppvt$age, score = ppvt$raw)
+model.shash <- cnorm(raw ~ age, data = ppvt, family = "shash")
 
 
 # Use print(model.shash), diagnostics(model.shash) or summary(model.shash)
@@ -114,16 +114,16 @@ For datasets with complex patterns, adjust polynomial degrees and distributional
 
 ```{r, eval=FALSE}
 # Conservative parameterization with fixed delta across age
-model.simple <- cnorm.shash(age = ppvt$age, score = ppvt$raw,
+model.simple <- cnorm(raw ~ age, data = ppvt, family = "shash", 
                            mu_degree = 2,        # Quadratic location pattern
                            sigma_degree = 1,     # Linear variability change  
                            epsilon_degree = 1,   # Linear skewness change
-                           delta_degree = NULL,  # deactivates polynimial fitting for delta
+                           delta_degree = NULL,  # deactivates polynomial fitting for delta
                            delta = 1.1)          # Slightly heavy tails,
                                                  # kept constant across age
 
 # Example with more complex parameterization
-model.complex <- cnorm.shash(age = ppvt$age, score = ppvt$raw,
+model.complex <- cnorm(raw ~ age, data = ppvt, family = "shash", 
                            mu_degree = 4,        # Quadric pattern
                            sigma_degree = 3,     # Complex variability changes  
                            epsilon_degree = 2,   # Quadratic age-varying skewness
@@ -152,7 +152,8 @@ margins <- data.frame(variables = c("sex", "sex", "migration", "migration"),
 weights <- computeWeights(ppvt, margins)
 
 # Fit weighted ShaSh model
-model.weighted <- cnorm.shash(ppvt$age, ppvt$raw, weights = weights)
+model.weighted <- cnorm(raw ~ age, data = ppvt, family = "shash", 
+                        weights = weights)
 
 # Compare weighted vs. unweighted
 compare(model.shash, model.weighted, age = ppvt$age, score = ppvt$raw,
@@ -181,13 +182,13 @@ print(prediction_table)
 
 # Norm Score tables:
 # Generate detailed norm tables for multiple ages
-tables <- normTable.shash(model.shash, 
-                         ages = c(10.25, 10.75), 
-                         start = 150, 
-                         end = 220,
-                         step = 1,
-                         CI = 0.95, 
-                         reliability = 0.94)
+tables <- normTable(c(10.25, 10.75), 
+                    model.shash, 
+                    start = 150, 
+                    end = 220,
+                    step = 1,
+                    CI = 0.95, 
+                    reliability = 0.94)
 
 # Display head from first table
 head(tables[[1]], 10)
@@ -211,7 +212,7 @@ The norm tables provide:
 ```{r fig5, fig.height = 4, fig.width = 7}
 # Compare shash with betabinomial models (BB). BB models should work worse,
 # since the test has stop rules, leading to non-binomial distributions.
-model.bb <- cnorm.betabinomial(ppvt$age, ppvt$raw, n = 228, plot = FALSE)
+model.bb <- cnorm(raw ~ age, data = ppvt, family = "bb", n = 228, plot = FALSE)
 
 # Model comparisons
 compare(model.shash, model.bb, age = ppvt$group, score = ppvt$raw,
@@ -219,33 +220,38 @@ compare(model.shash, model.bb, age = ppvt$group, score = ppvt$raw,
 
 
 # Compare distribution free Taylor model
-model.taylor <- cnorm(group = ppvt$group, raw = ppvt$raw, plot=FALSE)
+model.taylor <- cnorm(raw ~ age, data = ppvt, plot=FALSE)
 
 # Model comparisons shash versus taylor
 compare(model.shash, model.taylor, age = ppvt$group, score = ppvt$raw,
         title = "SinH-ArcSinH vs. Taylor")
 ```
 
+
+
 # Choosing a Model Family
 
-`cNORM` offers one semi-parametric, distribution-free approach and three parametric families. Each is tailored to a particular kind of test data.
+`cNORM` offers one semi-parametric, distribution-free approach and three parametric families. Each is tailored to a particular kind of test data. The type of distribution is provided to the cnorm function via the `family` parameter, e. g. `family = "cmp"`.
 
-| | Distribution-free (Taylor) | Beta-binomial | CMP | SHASH |
-| :--- | :--- | :--- | :--- | :--- |
-| **Score scale** | Continuous or discrete | Integer, $0 \le y \le n$ | Integer, $y \ge 0$ | Continuous, $y \in \mathbb{R}$ |
-| **Typical tests** | General ability and achievement | Power and accuracy tests | Speeded tests, rate tasks | Continuous measures, response times |
-| **Upper bound** | Post-hoc clipping to $[minRaw, maxRaw]$ | Natural bound ($n$ items) | Open-ended, or truncated via `max_score` | None |
-| **Distributional shape** | Any (empirical) | Binomial with beta mixing | Over-, equi- or under-dispersed | Skewed, light or heavy tails |
-| **Main strength** | Maximum flexibility | Respects fixed item numbers | Models the dispersion directly | Handles negative and uncentred scores |
-| **Function** | `cnorm()` | `cnorm.betabinomial()` | `cnorm.cmp()` | `cnorm.shash()` |
+| | Distribution-free (Taylor) | Beta-binomial | CMP | SHASH | Normal |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Score scale** | Continuous or discrete | Integer, $0 \le y \le n$ | Integer, $y \ge 0$ | Continuous, $y \in \mathbb{R}$ |  Continuous or discrete |
+| **Typical tests** | General ability and achievement | Power and accuracy tests | Speeded tests, rate tasks | Continuous measures, response times | General ability and achievement |
+| **Upper bound** | Post-hoc clipping to $[minRaw, maxRaw]$ | Natural bound ($n$ items) | Open-ended, or truncated via `max_score` | None | None |
+| **Distributional shape** | Any (empirical) | Binomial with beta mixing | Over-, equi- or under-dispersed | Skewed, light or heavy tails | Normal, naive baseline model |
+| **Main strength** | Maximum flexibility | Respects fixed item numbers | Models the dispersion directly | Handles negative and uncentred scores | most parsimonuous |
+| **Family** | `taylor`, `poly`, default | `betabinomial`, `bb` | `cmp` | `normal` | `gaussian`, `normal` |
 
-**Distribution-free models** (`cnorm()`; Lenhard et al., 2018) are the choice when flexibility matters most: the data show irregular features that no standard family captures, you prefer not to assume a distribution, or the relationship between person location and age changes irregularly. Because bivariate polynomials can invert in extreme regions, always inspect `checkConsistency()` and `plotPercentiles()`. Parametric models cannot produce crossing percentile curves by construction.
+**Distribution-free models** (Lenhard et al., 2018) are the choice when flexibility matters most: the data show irregular features that no standard family captures, you prefer not to assume a distribution, or the relationship between person location and age changes irregularly. Because bivariate polynomials can invert in extreme regions, always inspect `checkConsistency()` and `plot(model, "percentiles")`. Parametric models cannot produce crossing percentile curves by construction.
 
-**Beta-binomial models** (`cnorm.betabinomial()`) suit unspeeded power and accuracy tests in which the raw score is the number of correct responses among $n$ items. They respect the fixed ceiling and handle floor and ceiling effects naturally. Sum scores of Rasch-type tests are approximately beta-binomial, which makes the model a good working description rather than an exact one.
+**Beta-binomial models** suit unspeeded power and accuracy tests in which the raw score is the number of correct responses among $n$ items. They respect the fixed ceiling and handle floor and ceiling effects naturally. Sum scores of Rasch-type tests are approximately beta-binomial, which makes the model a good working description rather than an exact one.
 
-**CMP models** (`cnorm.cmp()`) suit speeded tests whose raw score counts the units processed within a time limit, such as cancellation tasks, coding, symbol search or reading fluency. They model the dispersion as an age-dependent parameter instead of assuming it, covering under- and over-dispersion alike. If the test has a hard maximum score, set `max_score`. One limitation deserves mention: for large $\mu$, the skewness of a CMP distribution is approximately $1/\sqrt{\mu\nu}$, i.e., the shape is nearly determined by mean and variance. If skewness and kurtosis vary independently across age, SHASH or the distribution-free approach are more flexible.
+**CMP models** suit speeded tests whose raw score counts the units processed within a time limit, such as cancellation tasks, coding, symbol search or reading fluency. They model the dispersion as an age-dependent parameter instead of assuming it, covering under- and over-dispersion alike. If the test has a hard maximum score, set `max_score`. One limitation deserves mention: for large $\mu$, the skewness of a CMP distribution is approximately $1/\sqrt{\mu\nu}$, i.e., the shape is nearly determined by mean and variance. If skewness and kurtosis vary independently across age, SHASH or the distribution-free approach are more flexible.
 
-**SHASH models** (`cnorm.shash()`) suit continuous raw scores: decimals, response times, physical measurements, or difference scores that can be negative. Four smooth age trajectories (location, scale, skewness and tail weight) describe the whole conditional distribution, which is parsimonious and flexible at the same time, and lets asymmetry and tail weight change across development.
+**SHASH models** suit continuous raw scores: decimals, response times, physical measurements, or difference scores that can be negative. Four smooth age trajectories (location, scale, skewness and tail weight) describe the whole conditional distribution, which is parsimonious and flexible at the same time, and lets asymmetry and tail weight change across development.
+
+**Normal models** are a parsimonuous baseline. In case of normally distributed data across the complete age range, they might fit well, but usually other distribution families are a better choice.
+
 
 # Conclusion
 

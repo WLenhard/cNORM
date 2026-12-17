@@ -89,8 +89,8 @@ round(t(sapply(by_year, function(x)
 `cnorm.cmp()` fits the model. By default, it uses a cubic polynomial for the location (`mu_degree = 3`) and a quadratic polynomial for the dispersion (`nu_degree = 2`). We start by treating the scale as open-ended:
 
 ```{r fig1, fig.height = 4, fig.width = 7}
-model.open <- cnorm.cmp(age = speed$age, score = speed$fluency,
-  mu_degree = 3, nu_degree = 2, # default values
+model.open <- cnorm(fluency ~ age, data = speed, family = "cmp",
+  mu_degree = 3, nu_degree = 2 # default values
 )
 ```
 
@@ -105,7 +105,7 @@ The `speed` test contains a finite number of targets, so scores above 75 are imp
 
 ```{r ceiling-mass}
 age_old <- max(speed$age)
-tab <- normTable.cmp(model.open, ages = age_old, start = 0, end = 150)[[1]]
+tab <- normTable(age_old, model.open, start = 0, end = 150)[[1]]
 p_above <- 1 - tab$Pcum[tab$x == 75]
 ```
 
@@ -116,9 +116,10 @@ $$P(Y = y) = \frac{(\mu^y / y!)^{\nu}}{\sum_{j=0}^{M} (\mu^j / j!)^{\nu}}, \qqua
 The norm score now stops at $M$. Probabilities add up to one on the attainable scores, percentile ranks are normalized at the ceiling, and norm tables end at $M$. Note that $\mu$ and $\nu$ now describe the *truncated* distribution: once the ceiling carries noticeable probability, $\mu$ is no longer approximately the mean, and mean and variance should be obtained from `predictMoments()`.
 
 ```{r fig-ceiling, fig.height = 4, fig.width = 7}
-model.cmp <- cnorm.cmp(
-  age = speed$age,
-  score = speed$fluency,
+model.cmp <- cnorm(
+  fluency ~ age,
+  data = speed,
+  family = "cmp",
   mu_degree = 3,
   nu_degree = 2,
   max_score = 75,
@@ -242,7 +243,7 @@ A dispersion index below 1 denotes under-dispersion, above 1 over-dispersion. Sk
 `compare()` places a CMP model next to alternative models, for instance the distribution-free Taylor polynomial model, and shows their percentile curves and fit statistics:
 
 ```{r fig2, fig.height = 4, fig.width = 7}
-model.taylor <- cnorm(raw = speed$fluency, age = speed$age, plot = FALSE)
+model.taylor <- cnorm(fluency ~ age, data = speed, plot = FALSE)
 
 compare(
   model.taylor,
@@ -256,26 +257,31 @@ compare(
 Keep in mind that likelihood-based criteria (AIC, BIC) are comparable only between models of the same kind of distribution, such as the open-ended and the truncated CMP model above. They cannot be compared between discrete families (CMP, beta-binomial) and continuous ones (SHASH), nor with the distribution-free model, which has no likelihood. Across families, judge the models by the fit of the norm scores (R², RMSE, bias), by the visual inspection of the percentiles and by the calibration.
 
 
+
+
 # Choosing a Model Family
 
-`cNORM` offers one semi-parametric, distribution-free approach and three parametric families. Each is tailored to a particular kind of test data.
+`cNORM` offers one semi-parametric, distribution-free approach and three parametric families. Each is tailored to a particular kind of test data. The type of distribution is provided to the cnorm function via the `family` parameter, e. g. `family = "cmp"`.
 
-| | Distribution-free (Taylor) | Beta-binomial | CMP | SHASH |
-| :--- | :--- | :--- | :--- | :--- |
-| **Score scale** | Continuous or discrete | Integer, $0 \le y \le n$ | Integer, $y \ge 0$ | Continuous, $y \in \mathbb{R}$ |
-| **Typical tests** | General ability and achievement | Power and accuracy tests | Speeded tests, rate tasks | Continuous measures, response times |
-| **Upper bound** | Post-hoc clipping to $[minRaw, maxRaw]$ | Natural bound ($n$ items) | Open-ended, or truncated via `max_score` | None |
-| **Distributional shape** | Any (empirical) | Binomial with beta mixing | Over-, equi- or under-dispersed | Skewed, light or heavy tails |
-| **Main strength** | Maximum flexibility | Respects fixed item numbers | Models the dispersion directly | Handles negative and uncentred scores |
-| **Function** | `cnorm()` | `cnorm.betabinomial()` | `cnorm.cmp()` | `cnorm.shash()` |
+| | Distribution-free (Taylor) | Beta-binomial | CMP | SHASH | Normal |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Score scale** | Continuous or discrete | Integer, $0 \le y \le n$ | Integer, $y \ge 0$ | Continuous, $y \in \mathbb{R}$ |  Continuous or discrete |
+| **Typical tests** | General ability and achievement | Power and accuracy tests | Speeded tests, rate tasks | Continuous measures, response times | General ability and achievement |
+| **Upper bound** | Post-hoc clipping to $[minRaw, maxRaw]$ | Natural bound ($n$ items) | Open-ended, or truncated via `max_score` | None | None |
+| **Distributional shape** | Any (empirical) | Binomial with beta mixing | Over-, equi- or under-dispersed | Skewed, light or heavy tails | Normal, naive baseline model |
+| **Main strength** | Maximum flexibility | Respects fixed item numbers | Models the dispersion directly | Handles negative and uncentred scores | most parsimonuous |
+| **Family** | `taylor`, `poly`, default | `betabinomial`, `bb` | `cmp` | `normal` | `gaussian`, `normal` |
 
-**Distribution-free models** (`cnorm()`; Lenhard et al., 2018) are the choice when flexibility matters most: the data show irregular features that no standard family captures, you prefer not to assume a distribution, or the relationship between person location and age changes irregularly. Because bivariate polynomials can invert in extreme regions, always inspect `checkConsistency()` and `plotPercentiles()`. Parametric models cannot produce crossing percentile curves by construction.
+**Distribution-free models** (Lenhard et al., 2018) are the choice when flexibility matters most: the data show irregular features that no standard family captures, you prefer not to assume a distribution, or the relationship between person location and age changes irregularly. Because bivariate polynomials can invert in extreme regions, always inspect `checkConsistency()` and `plot(model, "percentiles")`. Parametric models cannot produce crossing percentile curves by construction.
 
-**Beta-binomial models** (`cnorm.betabinomial()`) suit unspeeded power and accuracy tests in which the raw score is the number of correct responses among $n$ items. They respect the fixed ceiling and handle floor and ceiling effects naturally. Sum scores of Rasch-type tests are approximately beta-binomial, which makes the model a good working description rather than an exact one.
+**Beta-binomial models** suit unspeeded power and accuracy tests in which the raw score is the number of correct responses among $n$ items. They respect the fixed ceiling and handle floor and ceiling effects naturally. Sum scores of Rasch-type tests are approximately beta-binomial, which makes the model a good working description rather than an exact one.
 
-**CMP models** (`cnorm.cmp()`) suit speeded tests whose raw score counts the units processed within a time limit, such as cancellation tasks, coding, symbol search or reading fluency. They model the dispersion as an age-dependent parameter instead of assuming it, covering under- and over-dispersion alike. If the test has a hard maximum score, set `max_score`. One limitation deserves mention: for large $\mu$, the skewness of a CMP distribution is approximately $1/\sqrt{\mu\nu}$, i.e., the shape is nearly determined by mean and variance. If skewness and kurtosis vary independently across age, SHASH or the distribution-free approach are more flexible.
+**CMP models** suit speeded tests whose raw score counts the units processed within a time limit, such as cancellation tasks, coding, symbol search or reading fluency. They model the dispersion as an age-dependent parameter instead of assuming it, covering under- and over-dispersion alike. If the test has a hard maximum score, set `max_score`. One limitation deserves mention: for large $\mu$, the skewness of a CMP distribution is approximately $1/\sqrt{\mu\nu}$, i.e., the shape is nearly determined by mean and variance. If skewness and kurtosis vary independently across age, SHASH or the distribution-free approach are more flexible.
 
-**SHASH models** (`cnorm.shash()`) suit continuous raw scores: decimals, response times, physical measurements, or difference scores that can be negative. Four smooth age trajectories (location, scale, skewness and tail weight) describe the whole conditional distribution, which is parsimonious and flexible at the same time, and lets asymmetry and tail weight change across development.
+**SHASH models** suit continuous raw scores: decimals, response times, physical measurements, or difference scores that can be negative. Four smooth age trajectories (location, scale, skewness and tail weight) describe the whole conditional distribution, which is parsimonious and flexible at the same time, and lets asymmetry and tail weight change across development.
+
+**Normal models** are a parsimonuous baseline. In case of normally distributed data across the complete age range, they might fit well, but usually other distribution families are a better choice.
+
 
 
 # References
