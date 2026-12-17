@@ -76,7 +76,7 @@ All families support:
 
 Parametric families (all except `"poly"`) can select the polynomial degrees by BIC with `autoselect = TRUE`. Taylor models select their terms automatically by default.
 
-The vector-based call `cnorm(raw = ..., group = ...)` and the functions `cnorm.betabinomial()`, `cnorm.cmp()`, `cnorm.shash()`, `cnorm.normal()` and `autoselect.*()` from earlier versions remain available.
+The vector-based call `cnorm(raw = ..., group = ...)` and the functions `cnorm.betabinomial()`, `cnorm.cmp()`, `cnorm.shash()`, `cnorm.normal()` and `autoselect()` from earlier versions remain available.
 
 For an in-depth tutorial, visit the [project homepage](https://www.psychometrica.de/cNorm_en.html), try the online demonstrations there, and explore the package vignettes.
 

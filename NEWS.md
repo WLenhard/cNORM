@@ -60,6 +60,10 @@ selection via BIC and improved handling of descending scales.
     methods and registered `print.cnormShash` and `print.cnormNormal`)
   - Zero-argument `plot(m)`, `plotNorm(m)`, and `compare(m1, m2)` reusing stored
     training data automatically.
+* **Unified `autoselect()` dispatcher:** Added `autoselect(raw ~ age, data = ..., family = ...)`
+  mirroring `cnorm()` to route BIC-based automatic degree selection to the appropriate
+  family backend (`"poly"`, `"betabinomial"`, `"normal"`, `"cmp"`, `"poisson"`, or
+  `"shash"`), accepting either `max_score` or `n` for bounded/truncated discrete scales.
 
 ### Improvements & Internal Changes
 * **Shared parametric core (`R/parametric_core.R`):** Consolidated duplicated input

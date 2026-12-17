@@ -30,6 +30,7 @@ importFrom(ggplot2,
 
 # Exported functions
 export(
+  autoselect,
   autoselect.betabinomial,
   autoselect.cmp,
   autoselect.normal,

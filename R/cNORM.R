@@ -845,3 +845,244 @@ cnorm <- function(formula = NULL,
 #' }
 #' @export
 taylorSwift <- cnorm
+
+#' Automatic Model Selection Across All cNORM Families
+#'
+#' Unified entry point for automatic model selection across both parametric
+#' families (BIC grid search via \code{\link{autoselect.betabinomial}},
+#' \code{\link{autoselect.normal}}, \code{\link{autoselect.cmp}}, and
+#' \code{\link{autoselect.shash}}) and distribution-free Taylor polynomials
+#' (\code{family = "poly"}, automatic consistency-screened subset selection via
+#' \code{\link{cnorm}}).
+#'
+#' Accepts standard R formula notation (\code{raw ~ age} or \code{raw ~ group}),
+#' named vectors (\code{age}/\code{score} or \code{raw}/\code{group}), or
+#' positional \code{(age, score)} vectors matching the family-specific
+#' \code{autoselect.*} functions. Both \code{max_score} and \code{n} are
+#' accepted as unified aliases for the upper score bound (forwarded to \code{n}
+#' for \code{"betabinomial"} and \code{max_score} for \code{"cmp"}/\code{"poisson"}).
+#'
+#' @param formula Optional model formula of the form \code{raw ~ age} or
+#'   \code{raw ~ group} (or \code{raw ~ 1} for conventional norming with
+#'   \code{family = "poly"}). For convenience, two positional numeric vectors
+#'   \code{(age, score)} are also accepted, matching \code{autoselect.*(age, score)}.
+#' @param data Optional data frame containing the variables in \code{formula}
+#'   (and optionally \code{weights}).
+#' @param family Modeling family: \code{"poly"} (or \code{"taylor"}, default),
+#'   \code{"betabinomial"} (or \code{"bb"}), \code{"normal"} (or \code{"gaussian"}),
+#'   \code{"cmp"}, \code{"poisson"} (CMP with fixed \code{nu = 1}), or
+#'   \code{"shash"}.
+#' @param max_score Optional positive integer specifying the maximum attainable
+#'   raw score (e.g., number of items). Routed to \code{n} for
+#'   \code{family = "betabinomial"} and to \code{max_score} for
+#'   \code{family = "cmp"} and \code{"poisson"}.
+#' @param n Alias for \code{max_score}.
+#' @param weights Optional numeric vector of case weights, or unquoted/quoted
+#'   column name in \code{data} when using \code{formula}.
+#' @param scale Norm scale: \code{"T"} (default), \code{"IQ"}, \code{"z"},
+#'   \code{"percentile"}, or a numeric vector \code{c(M, SD)}.
+#' @param descend Logical; if \code{TRUE}, lower raw scores receive higher norm
+#'   scores (e.g., error counts, symptom counts, or reaction times). Default \code{FALSE}.
+#' @param parallel Logical; attempt parallel execution across candidate models
+#'   for parametric families (default \code{TRUE}).
+#' @param n_cores Optional number of cores for parallel execution (defaults to
+#'   logical cores minus one).
+#' @param plot Logical; display a percentile plot of the selected model
+#'   (default \code{TRUE}).
+#' @param verbose Logical; print grid-search progress for parametric families
+#'   (default \code{TRUE}).
+#' @param age Optional numeric predictor vector (vector interface).
+#' @param score Optional numeric response vector (vector interface).
+#' @param raw Optional numeric response vector (alternative \code{cnorm}-style
+#'   vector interface).
+#' @param group Optional numeric grouping vector (alternative \code{cnorm}-style
+#'   vector interface).
+#' @param ... Additional family-specific arguments forwarded and validated
+#'   against the chosen backend (e.g., \code{min_alpha}, \code{max_alpha},
+#'   \code{min_beta}, \code{max_beta}, \code{mode} for \code{"betabinomial"};
+#'   \code{min_mu}, \code{max_mu}, \code{min_sigma}, \code{max_sigma} for
+#'   \code{"normal"}; \code{min_mu}, \code{max_mu}, \code{min_nu}, \code{max_nu},
+#'   \code{nu}, \code{warm_start}, \code{max_terms}, \code{tol} for \code{"cmp"};
+#'   \code{min_mu}, \code{max_mu}, \code{min_sigma}, \code{max_sigma},
+#'   \code{min_epsilon}, \code{max_epsilon}, \code{min_delta}, \code{max_delta},
+#'   \code{delta} for \code{"shash"}; \code{width}, \code{k}, \code{t}, \code{R2},
+#'   \code{extensive}, \code{averaging}, \code{minDip} for \code{"poly"}; or
+#'   \code{control}).
+#'
+#' @return The selected fitted model object carrying both its family-specific
+#'   class and \code{"cnormFit"} (plus \code{$selection} for parametric families,
+#'   as well as \code{$call}, \code{$family}, \code{$formula}, and \code{$var_names}).
+#'
+#' @seealso \code{\link{cnorm}}, \code{\link{autoselect.betabinomial}},
+#'   \code{\link{autoselect.normal}}, \code{\link{autoselect.cmp}},
+#'   \code{\link{autoselect.shash}}
+#'
+#' @examples
+#' \dontrun{
+#' # Beta-binomial automatic selection (both max_score and n are accepted)
+#' m_bb   <- autoselect(raw ~ group, data = elfe, family = "betabinomial", max_score = 28)
+#'
+#' # CMP and Poisson automatic selection on speeded count data
+#' m_cmp  <- autoselect(fluency ~ age, data = speed, family = "cmp", max_score = 75)
+#' m_pois <- autoselect(fluency ~ age, data = speed, family = "poisson", max_score = 75)
+#'
+#' # Continuous distributions (SHASH & Normal)
+#' m_norm <- autoselect(raw ~ age, data = ppvt, family = "normal")
+#' m_sh   <- autoselect(raw ~ age, data = ppvt, family = "shash")
+#'
+#' # Distribution-free Taylor polynomial automatic selection
+#' m_poly <- autoselect(raw ~ group, data = elfe, family = "poly")
+#' }
+#' @export
+autoselect <- function(formula = NULL,
+                       data = NULL,
+                       family = c("poly", "taylor", "betabinomial", "normal",
+                                  "cmp", "poisson", "shash"),
+                       max_score = NULL,
+                       n = NULL,
+                       weights = NULL,
+                       scale = "T",
+                       descend = FALSE,
+                       parallel = TRUE,
+                       n_cores = NULL,
+                       plot = TRUE,
+                       verbose = TRUE,
+                       age = NULL,
+                       score = NULL,
+                       raw = NULL,
+                       group = NULL,
+                       ...) {
+  mc <- match.call()
+  family_resolved <- .resolve_cnorm_family(family)
+  dots <- list(...)
+
+  # Reconcile max_score and n aliases
+  if (!is.null(max_score) && !is.null(n) && !isTRUE(all.equal(max_score, n))) {
+    stop("Both 'max_score' and 'n' were supplied with different values. ",
+         "Please specify only one.", call. = FALSE)
+  }
+  upper_bound <- if (!is.null(max_score)) max_score else n
+
+  used_formula <- NULL
+  var_names <- list(response = "score", predictor = NULL)
+
+  # ---- Disambiguate formula vs. vector inputs -------------------------------
+  if (inherits(formula, "formula")) {
+    used_formula <- formula
+    parsed <- .parse_cnorm_formula(
+      formula      = formula,
+      data         = data,
+      weights_expr = mc$weights,
+      env          = parent.frame()
+    )
+    y_vec     <- parsed$y
+    x_vec     <- parsed$x
+    w_vec     <- parsed$weights
+    var_names <- parsed$var_names
+  } else if (!is.null(formula) && is.numeric(formula) &&
+             !is.null(data) && is.numeric(data) &&
+             is.null(age) && is.null(score) && is.null(raw)) {
+    # Positional vector call matching autoselect.*(age, score, ...)
+    x_vec     <- formula
+    y_vec     <- data
+    w_vec     <- weights
+    var_names <- list(response = "score", predictor = "age")
+  } else if (!is.null(formula)) {
+    stop("'formula' must be a model formula (e.g., raw ~ age), or pass numeric 'age' and 'score' vectors.",
+         call. = FALSE)
+  } else {
+    y_vec <- if (!is.null(score)) score else raw
+    x_vec <- if (!is.null(age)) age else group
+    w_vec <- weights
+    var_names <- list(
+      response  = if (!is.null(score)) "score" else "raw",
+      predictor = if (!is.null(age)) "age" else if (!is.null(group)) "group" else NULL
+    )
+  }
+
+  # ---- Distribution-free Taylor family ("poly") -----------------------------
+  if (family_resolved == "poly") {
+    if (!is.null(upper_bound)) {
+      message("Note: 'max_score' / 'n' is not used during fitting for family = 'poly'; ",
+              "supply 'maxRaw' in normTable() or predictRaw() to clip predictions.")
+    }
+    if (!is.null(used_formula)) {
+      call_args <- c(
+        list(
+          formula = used_formula,
+          data    = data,
+          family  = "poly",
+          weights = w_vec,
+          scale   = scale,
+          descend = descend,
+          plot    = plot
+        ),
+        dots
+      )
+    } else {
+      call_args <- c(
+        list(
+          raw     = y_vec,
+          group   = group,
+          age     = if (!is.null(age)) age else if (is.null(group)) x_vec else NULL,
+          family  = "poly",
+          weights = w_vec,
+          scale   = scale,
+          descend = descend,
+          plot    = plot
+        ),
+        dots
+      )
+    }
+    result <- do.call(cnorm, call_args)
+    result$call <- mc
+    return(result)
+  }
+
+  # ---- Parametric families --------------------------------------------------
+  if (!is.null(upper_bound)) {
+    if (family_resolved == "betabinomial") {
+      dots$n <- upper_bound
+    } else if (family_resolved %in% c("cmp", "poisson")) {
+      dots$max_score <- upper_bound
+    } else {
+      message("Note: 'max_score' / 'n' is ignored for continuous unbounded family '",
+              family_resolved, "'.")
+    }
+  }
+
+  dots$parallel <- parallel
+  dots$n_cores  <- n_cores
+  dots$verbose  <- verbose
+
+  backend <- switch(
+    family_resolved,
+    betabinomial = autoselect.betabinomial,
+    normal       = autoselect.normal,
+    cmp          = autoselect.cmp,
+    poisson      = autoselect.cmp,
+    shash        = autoselect.shash
+  )
+
+  result <- .dispatch_parametric(
+    family     = family_resolved,
+    fn         = backend,
+    age        = x_vec,
+    score      = y_vec,
+    weights    = w_vec,
+    scale      = scale,
+    descend    = descend,
+    plot       = plot,
+    autoselect = TRUE,
+    dots       = dots
+  )
+
+  result$call      <- mc
+  result$family    <- family_resolved
+  result$formula   <- used_formula
+  result$var_names <- var_names
+  if (!inherits(result, "cnormFit")) {
+    class(result) <- c(class(result), "cnormFit")
+  }
+  result
+}

@@ -151,17 +151,15 @@ Some guidance on reading the output:
 
 # Automatic Model Selection via BIC
 
-To balance developmental flexibility against parsimony, `autoselect.cmp()` evaluates a grid of polynomial degrees for $\mu$ and $\nu$ and selects the model with the lowest Bayesian Information Criterion (BIC). Candidates that converge and keep $\nu$ inside its admissible range at all observed ages are preferred, and the warnings of the individual fits are recorded rather than discarded. Each fit starts from the solution of the next lower degree of $\mu$, and the search runs in parallel across the degrees of $\nu$.
+To balance developmental flexibility against parsimony, `autoselect()` evaluates a grid of polynomial degrees for $\mu$ and $\nu$ and selects the model with the lowest Bayesian Information Criterion (BIC). Candidates that converge and keep $\nu$ inside its admissible range at all observed ages are preferred, and the warnings of the individual fits are recorded rather than discarded. Each fit starts from the solution of the next lower degree of $\mu$, and the search runs in parallel across the degrees of $\nu$.
 
 ```{r, eval = FALSE}
 # Grid: degrees 1 to 4 for mu, 0 to 2 for nu (0 = constant dispersion).
 # Use min_nu = -1 to include the Poisson model (nu fixed at 1) as a candidate.
-model.best <- autoselect.cmp(
-  age = speed$age,
-  score = speed$fluency,
-  max_mu = 4,
-  max_nu = 2,
-  min_nu = 0,
+model.best <- autoselect(
+  fluency ~ age,
+  data = speed,
+  family = "cmp",
   max_score = 75
 )
 

@@ -106,7 +106,7 @@ To fit the beta-binomial distribution to the data, we employ the 'cnorm.betabino
 ```{r fig1, fig.height = 4, fig.width = 7}
 # Models the data across a continuos explanatory variable such as age,
 # thereby assuming that the raw scores follow a beta-binomial distribution
-# at a given age level. Use autoselect.betabinomial to find
+# at a given age level. Use autoselect to find
 # the model with the lowest BIC automatically.
 #
 # The family parameter sets the type of distribution.
@@ -123,7 +123,7 @@ Fit indices can be obtained using the 'diagnostic.betabinomial()' function or th
 diagnostics(model.betabinomial, age = ppvt$age, score = ppvt$raw)
 ```
 
-By default, the function fits a third-degree polynomial for both $\alpha$ and $\beta$. However, you can also specify the degrees of the polynomials yourself. Use the parameters 'alpha' and 'beta' for this purpose. If the number of items is not specified using the 'n' parameter, the function will use the maximum raw score (which we do not recommend). For an automatic selection of the model, you can use the autoselect.betabinomial function (and for shash accordingly autoselect.shah), which applies a full grid search for the model with the lowest BIC.
+By default, the function fits a third-degree polynomial for both $\alpha$ and $\beta$. However, you can also specify the degrees of the polynomials yourself. Use the parameters 'alpha' and 'beta' for this purpose. If the number of items is not specified using the 'n' parameter, the function will use the maximum raw score (which we do not recommend). For an automatic selection of the model, you can use the autoselect() function, which applies a full grid search for the model with the lowest BIC.
 
 Norm scores are returned as T-scores by default, but IQ scores, z-scores, percentiles, or customized norm scores specified by a vector 'c(M, SD)' are also possible.
 
@@ -240,7 +240,7 @@ Our results demonstrate that parametric continuous norming with beta-binomial di
 When choosing between candidate models or tuning polynomial degrees, evaluate models across multiple complementary criteria:
 
 1. **Theoretical Appropriateness:** Does the model's support and dispersion mechanism match the test design (e.g., Beta-Binomial for accuracy tests, CMP for speeded tests)?
-2. **Information Criteria (AIC & BIC):** Lower values indicate better trade-offs between goodness-of-fit and parsimony. (Use `autoselect.cmp()`, `autoselect.betabinomial()`, or `autoselect.shash()` for automated grid selection).
+2. **Information Criteria (AIC & BIC):** Lower values indicate better trade-offs between goodness-of-fit and parsimony. (Use `autoselect()` for automated grid selection).
 3. **Cross-Validation (`cnorm.cv`):** Evaluate out-of-sample prediction accuracy and check crossfit indices ($\approx 1.0$) to guard against overfitting.
 4. **Direct Model Comparison (`compare()`):** Overlay percentile curves from competing models (e.g., Taylor vs. CMP) and inspect differences in $R^2$, RMSE, and bias against manifest group percentiles.
 5. **Visual Plausibility:** Percentile curves must progress smoothly across age without crossings, implausible compressions, or edge-extrapolation artifacts.
