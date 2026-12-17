@@ -134,6 +134,12 @@ compare(model.simple, model.complex, age = ppvt$age, score = ppvt$raw,
         title = "ShaSh Model Comparison")
 
 
+# Auto-select model 
+model.shash.auto <- cnorm(raw ~ age, data = ppvt, family = "shash",
+                          autoselect = TRUE)
+
+compare(model.complex, model.shash.auto, age = ppvt$age, score = ppvt$raw,
+        title = "ShaSh Model Comparison")
 ```
 
 **Note**: Higher polynomial degrees increase model flexibility but may lead to overfitting with insufficient data. Always validate complex models through visual inspection and preferable cross-validation.
