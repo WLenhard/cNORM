@@ -76,7 +76,7 @@ weights <- computeWeights(data = norm.data, population.margins = marginals)
 
 Using the 'cnorm()' function passing the raking weights by function parameter 'weights', the initial weighted ranking and the actual norming process is started.
 ```{r message = FALSE, results = 'hide', warning=FALSE, fig0, fig.height = 4, fig.width = 7}
-norm.model <- cnorm(raw = norm.data$raw, group = norm.data$group,
+norm.model <- cnorm(raw ~ group, data = norm.data,
 					weights = weights, terms=6)
 ```
 The resulting model contains four predictors with a RMSE of 3.54212.

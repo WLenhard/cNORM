@@ -25,17 +25,17 @@ library(ggplot2)
 ```
 
 # Introduction
-cNORM (A. Lenhard, Lenhard & Gary, 2018) is an R package that generates continuous test norms for psychometric and biometric data and analyzes the associated model fit. Originally, cNorm exclusively used an approach that makes no assumptions about the specific distribution of the raw data (A. Lenhard, Lenhard, Suggate & Segerer, 2016). Since version 3.2 (2024), however, the package also offers the option of parametric modeling using the beta-binomial distribution.
+cNORM (A. Lenhard, Lenhard & Gary, 2018) is an R package that generates continuous test norms for psychometric and biometric data and analyzes the model fit. Originally, cNorm exclusively used an approach that makes no assumptions about the specific distribution of the raw data (A. Lenhard et al., 2016). Since version 3.2 (2024), however, the package has been extended to support parametric modeling with normal (most parsimonious parametric model), beta-binomial (e. g. accuracy tests; 1PL IRT), Conway-Maxwell-Poisson (purely speeded tests and counts) in SinH-ArcSinH (shash; most flexible parametric model) distributions.
 
 cNORM was developed specifically for achievement tests (e.g. vocabulary development: A. Lenhard, Lenhard, Segerer & Suggate, 2015; written language acquisition: W. Lenhard, Lenhard & Schneider, 2017). However, the package can be used wherever mental (e.g. reaction time), physical (e.g. body weight) or other test scores depend on continuous (e.g. age, duration of schooling) or discrete explanatory variables (e.g. sex, test form). In addition, the package can also be used for "conventional" norming based on individual groups, i.e. without including explanatory variables.
 
-The package estimates percentiles as a function of the explanatory variable. This is done either parametrically on the basis of the beta-binomial distribution or distribution-free using Taylor polynomials. Mathematical modeling of the data using continuous variables such as age has the following advantages:
+The package estimates percentiles as a function of the explanatory variable. This is done either parametrically with priot assumptions on the distribution or distribution-free using Taylor polynomials. Mathematical modeling of the data using continuous variables such as age has the following advantages:
 
 *   By optimizing the model based on the overall sample, small deviations from representativeness in individual subsamples caused by random sampling are minimized (A. Lenhard, Lenhard & Gary, 2019).
 *   Gaps between different discrete levels of the explanatory variable are closed. In intelligence tests, for example, norms can be created not only for relatively wide age intervals (e.g., 6 months), but for any exact age. In achievement tests, the norms are no longer limited to the specific time of the data collection (e.g., middle or end of the school year), but can be extended to any point in time within a school year under certain conditions.
-*   Norm tables are always determined on the basis of the entire sample instead of a single cohort or grade level. For this reason, only around a quarter of the sample size is required to achieve the same norm score precision with continuous norming compared to conventional norming per subgroub. In general, continuous norming only requires a sample size of around 100 per cohort to achieve sufficient norming quality (W. Lenhard & Lenhard, 2020). Especially in those performance areas that deviate relatively strongly from the population mean, continuous norming usually leads to more precise results than conventional norming. This is specifically important, because it is precisely these areas that are most relevant in diagnostic practice.
+*   Norm tables are always determined on the basis of the entire sample instead of a single cohort or grade level. For this reason, only around a quarter of the sample size is required to achieve the same norm score precision with continuous norming compared to conventional norming per subgroup. In general, continuous norming only requires a sample size of around 100 per cohort to achieve sufficient norming quality (W. Lenhard & Lenhard, 2021). Especially in those performance areas that deviate relatively strongly from the population mean, continuous norming usually leads to more precise results than conventional norming. This is specifically important, because it is precisely these areas that are most relevant in diagnostic practice.
 *   The limits of the model fit can be evaluated graphically and analytically. For example, it is possible to determine at which points the model deviates strongly from the manifest data or where strong floor or ceiling effects occur. This feature allows to specify in which age and performance ranges the test no longer differentiates sufficiently.
-*   The beta-binomial distribution models the raw data very precisely in many application scenarios, especially for tests that are based on 1-PL IRT models. Fitting with Taylor polynomials, on the other hand, requires very few assumptions about the raw score distributions. This means that a wider range of scales can be standardized, for example, continuous measures such as reaction times, scales that contain negative values or speeded test scales.
+*   The beta-binomial distribution models the raw data very precisely in many application scenarios, especially for tests that are based on 1-PL IRT models. Fitting with Taylor polynomials, on the other hand, requires very few assumptions about the raw score distributions. This means that a wider range of scales can be standardized, for example, continuous measures such as reaction times, scales that contain fractions, negative values or speeded test scales.
 *   In case of violations of represantativeness, Iterative Proportional Fitting (Raking) can be used to calculate weights and apply these to mitigate biases.
 
 In this vignette, we will demonstrate the necessary steps for the application of the R package with real human performance data, namely, with the normative sample of the sentence comprehension subtest of ELFE 1-6, a reading comprehension test in German language (W. Lenhard & Schneider, 2006) and with the German adaptation of the Peabody Picture Vocabulary Test 4 (A. Lenhard et al., 2015)
@@ -77,8 +77,11 @@ cNORM.GUI()
 # all steps automatically. Please specify the raw score and the
 # grouping variable. The resulting object contains the ranked data
 # via object$data and the model via object$model.
+#
+# The expression "raw ~ group" can be read as "norm the raw score 
+# depending on group".
 
-cnorm.elfe <- cnorm(raw = elfe$raw, group = elfe$group)
+cnorm.elfe <- cnorm(raw ~ group, data = elfe)
 
 # Plot different indicators of model fit depending on the number of
 # predictors
@@ -90,14 +93,14 @@ plot(cnorm.elfe, "subset", type=3) # plot MSE
 # the process with a fixed number of terms, e. g. 4. Avoid models
 # with a high number of terms:
 
-cnorm.elfe <- cnorm(raw = elfe$raw, group = elfe$group, terms = 4)
+cnorm.elfe <- cnorm(raw ~ group, data = elfe, terms = 4)
 
 # Powers of age can be specified via the parameter 't'.
 # Cubic modeling is usually sufficient, i.e., t = 3.
 # In contrast, 'k' specifies the power of the person location.
 # This parameter should be somewhat higher, e.g., k = 5.
 
-cnorm.elfe <- cnorm(raw = elfe$raw, group = elfe$group, k = 5, t = 3)
+cnorm.elfe <- cnorm(raw ~ group, data = elfe, k = 5, t = 3)
 
 # Visual inspection of the percentile curves of the fitted model
 
@@ -132,6 +135,9 @@ cnorm.cv(cnorm.elfe, repetitions=3)
 
 normTable(c(3, 3.25, 3.5), cnorm.elfe)
 
+# Raw score -> norm score table with 90% confidence intervals
+rawTable(3, cnorm.elfe, CI = .9, reliability = .94)
+
 ```
 
 Conventional norming per age group
@@ -140,7 +146,10 @@ Conventional norming per age group
 # for a specific age group (in this case age group 3):
 
 data <- elfe[elfe$group == 3,]
-cnorm(raw=data$raw) 
+cnorm(raw=data$raw)
+
+# Or again with formula expression and with fixed number of terms
+cnorm(raw ~ 1, data = elfe, terms = 5) 
 ```
 
 
@@ -167,7 +176,7 @@ Since continuous norming models are always based on the entire sample, the stati
 
 ## Data preparation
 
-Once a representative sample of sufficient size has been created, the data must be loaded into the R workspace. cNORM excludes cases with missings in relevant variables. For continuous norming, in addition to the variable with the raw scores, an explanatory variable (e.g. age or duration of schooling) is required, which can be represented as a discrete grouping variable or as a continuous variable. Please ensure that the discrete grouping variable is a numerical variable with the group mean of the corresponding continuous variable being used as the variable's value, e.g. 10.5 for all children aged between 10 and 11. If only a continuous variable is initially available when applying the distribution-free method (i.e., modeling with Taylor polynomials), then this variable must be recoded into a discrete grouping variable. However, the method is relatively robust to changes in the granularity of the group subdivision. For example, the modeling result barely depends on whether the sample is devided into age brackets of 6 months or 12 months (see A. Lenhard, Lenhard, Suggate, & Segerer, 2016). The more the course of the raw scores across the explanatory variable deviates from a linear development, the finer the groups should be formed. In parametric modeling with the beta-binomial distribution, an additional group variable is generally unnecessary.
+Once a representative sample of sufficient size has been created, the data must be loaded into the R workspace. cNORM excludes cases with missings in relevant variables. For continuous norming, in addition to the variable with the raw scores, an explanatory variable (e.g. age or duration of schooling) is required, which can be represented as a discrete grouping variable or as a continuous variable. Please ensure that the discrete grouping variable is a numerical variable with the group mean of the corresponding continuous variable being used as the variable's value, e.g. 10.5 for all children aged between 10 and 11. If only a continuous variable is initially available when applying the distribution-free method (i.e., modeling with Taylor polynomials), then this variable can be recoded into a discrete grouping variable. However, the method is relatively robust to changes in the granularity of the group subdivision. For example, the modeling result barely depends on whether the sample is devided into age brackets of 6 months or 12 months (see A. Lenhard, Lenhard, Suggate, & Segerer, 2016). The more the course of the raw scores across the explanatory variable deviates from a linear development, the finer the groups should be formed. If a continuous variable is provided, cNORM automatically choses a plausible segmentation.
 
 For recoding a continuous explanatory variable into a group variable, the following function can be used:
 ```{r, eval=FALSE}
@@ -183,7 +192,7 @@ For recoding a continuous explanatory variable into a group variable, the follow
 
 In the cNORM package, distribution-free modeling of norm scores is based on estimating raw scores as a power function of person location $l$ and the explanatory variable $a$. This approach requires several steps, which internally can be executed by a single function - the 'cnorm()' function.
 
-First, the 'cnorm()' function estimates preliminary values for the person locations. To this purpose, the raw scores within each group are ranked. Alternatively, a sliding window can be used in conjunction with the continuous explanatory variable. In this case, the width of the sliding window (function parameter 'width') must be specified. Subsequently, the ranks are converted to norm scores using inverse normal transformation. The resulting norm scores serve as estimators for the person locations. To compensate for violations of representativeness, weights can be included in this process (see Weighting).
+First, the 'cnorm()' function estimates preliminary values (priors) for the person locations. To this purpose, the raw scores within each group are ranked. Alternatively, a sliding window can be used in conjunction with the continuous explanatory variable. In this case, the width of the sliding window (function parameter 'width') must be specified. Subsequently, the ranks are converted to norm scores using inverse normal transformation. The resulting norm scores serve as estimators for the person locations. To compensate for violations of representativeness, weights can be included in this process (see Weighting).
 
 The second internal step is the calculation of powers for l and a. Powers are calculated up to a certain exponent 'k'. In order to use a different exponent for a than for l, you can also specify the parameter 't' (see mathematical derivation), which is beneficial in most cases. If neither k nor t is specified, the 'cNORM()' function uses the values k = 5 and t = 3, which have proven effective in practice. All powers are also multiplied crosswise with each other to capture the interactions of l and a in the subsequent regression. The object finally returned by the 'cnorm()' function contains the preprocessed data including the manifest norm scores and all powers and interactions of l and a in 'model$data'.
 
@@ -192,7 +201,10 @@ In the third internal step, 'cnorm' determines a regression function. Following 
 ```{r fig0, fig.height = 4, fig.width = 7}
 library(cNORM)
 # Models the 'raw' variable as a function of the discrete 'group' variable
-model <- cnorm(raw = elfe$raw, group = elfe$group)
+model <- cnorm(raw ~ group, data = elfe)
+
+# This is 100% equivalent to the following vector usage:
+# model <- cnorm(raw = elfe$raw, group = elfe$group)
 ```
 
 The model explains more than 99.2% of the data variance but requires a relatively high number of 10 predictors (plus intercept) to do so. The third line ('Final regression model') reports which powers and interactions were included in the regression. For example, L2 represents the second power of l, A3 represents the third power of a, and so on. By default, the location l is returned in T-scores (M = 50, SD = 10). However, IQ scores, z-scores, percentiles, or any vector containing mean and standard deviation (e.g., c(10, 3) for Wechsler scaled scores) can be selected instead by specifying the 'scale' parameter of the 'cnorm' function. Subsequently, the complete regression formula including coefficients is returned.
@@ -219,7 +231,7 @@ First, we recommend to perform a visual inspection using percentile plots. To th
 ```{r, eval=FALSE}
 # Generates a series of percentile plots with increasing number of predictors
 
-plotPercentileSeries(model, start = 1, end = 15)
+plot(model, "series", start = 1, end = 15)
 ```
 
 In this case, a series of percentile plots with 1 to 15 predictors will be generated. The percentile lines begin to intersect from 12 predictors onward in the higher grade levels. This means that a single raw score is mapped on two different norm scores, i.e., the mapping of latent person variables to raw scores is not bijective in these models. Consequently, at least for some raw scores, it would be impossible to determine a definitive norm score when using these models.
@@ -249,38 +261,32 @@ Fortunately, the scale can be modeled very well, which is evident from the fact 
 # Generating Norm Tables
 In addition to the pure modeling functions, cNORM also contains functions for generating norm tables or retrieving the normal score for a specific raw score and vice versa.
 
-## predictNorm
+## Predicting Norm or Raw Scores
 
-The 'predictNorm' function returns the normal score for a specific raw score (e.g., raw = 15) and a specific age (e.g., a = 4.7). The normal scores have to be limited to a minimum and maximum value in order to take into account the limits of model validity.
+The 'predict' function returns the normal score for a specific raw score (e.g., score = 15 or a vector of scores) and a specific age (e.g., age = 4.7 or again a vector). The normal scores can  be limited to a minimum and maximum value (minRaw, maxRaw, minNorm, maxNorm) in order to take into account the limits of model validity.
 ```{r}
-predictNorm(15, 4.7, model, minNorm = 25, maxNorm = 75)
+predict(model, age = c(3, 3.5), score = c(15, 20))
+
+```
+
+This as well can be used to calculate the norm scores for a dataset.
+
+The 'predict' function can be used as well to predict raw score for a specific normal score (e.g., T = 55) and a specific age (e.g., a = 4.5).
+```{r}
+predict(model, age = c(3, 3.5, 3.2), score = c(45, 50, 55), type = "raw")
 
 ```
 
 
-## predictRaw
+## Norm Tables
 
-The 'predictRaw' function returns the predicted raw score for a specific normal score (e.g., T = 55) and a specific age (e.g., a = 4.5).
-```{r}
-predictRaw(55, 4.5, model, minRaw = 0, maxRaw = 28)
-
-# ... or for several norm scores and age levels ...
-predictRaw(c(45, 50, 55), c(2.5, 3, 3.5), model) 
-```
-
-
-## normTable
-
-The 'normTable' function returns the corresponding raw scores for a specific age (e.g., a = 3) and a pre-specified series of normal scores. The parameter 'step' specifies the distance between two normal scores.
+The 'normTable' function returns the corresponding raw scores for a specific age (e.g., a = 3) and a pre-specified series of normal scores. Additional parameters 'minRaw', 'maxRaw', 'minNorm', 'maxNorm' and 'step' serve for adjusting the range of values. The parameter 'step' specifies the distance between two normal scores (e. g. 'step = 1').
 
 ```{r}
-normTable(3, model, minRaw = 0, maxRaw = 28, minNorm=30.5, maxNorm=69.5, step = 1)
+normTable(3, model)
 ```
 
 This function is particularly useful when scales have a large range of raw scores, and consequently, multiple raw scores correspond to a single (rounded) norm score. For example, for a tabulated norm score of T = 40, all integer raw scores that are assigned to norm scores between 39.5 and 40.5 would need to be listed. In the present case, the raw score 8.47 corresponds to T = 39.5, and the raw score 8.99 corresponds to T = 40.5. As a result, no single (integer) raw score would be assigned to a standard score of 40 in the test manual's table. Furthermore, the 'normTable()' funtion is also useful when norm scores for various subtests need to be tabulated in a single table.
-
-
-## rawTable
 
 The function 'rawTable' is similar to 'normTable', but reverses the assignment: The normal scores are assigned to a pre-specified series of raw scores at a certain age. This requires an inversion of the regression function, which is determined numerically. Specify reliability and confidence coefficient to automatically calculate confidence intervals:
 
@@ -314,7 +320,7 @@ theta     <- tam.wle(tam.model)$theta
 cnorm.model <- cnorm(raw = theta, group = data$sim$group)
 ```
 
-The call to `cnorm()` is identical to the one used for raw scores — only the input variable changes. All subsequent functions (`predictNorm()`, `plot()`, `getNormCurve()`, …) work exactly as before, but now operate on IRT-scaled ability estimates. This makes the Taylor polynomial approach a flexible post-processing step for virtually any psychometric scoring procedure, including 2PL, 3PL, partial credit, or rating-scale models, or adaptive testing.
+The call to `cnorm()` is identical to the one used for raw scores — only the input variable changes. All subsequent functions (`predict()`, `plot()`, …) work exactly as before, but now operate on IRT-scaled ability estimates. This makes the Taylor polynomial approach a flexible post-processing step for virtually any psychometric scoring procedure, including 2PL, 3PL, partial credit, or rating-scale models, or adaptive testing.
 
 Note: Logits can also be modeled parametrically if an appropriate distribution is chosen. However, this is not possible with beta-binomial distributions, as they can only handle discrete, integer, positive values within a fixed range, nor is it possible with the commonly used distributions of the Box-Cox family, as these require positive values greater than 0. An alternative would therefore be, for example, SHASH (please consult the according vignette).
 
@@ -357,26 +363,43 @@ In this context, the 'plot("derivative")' function provides a visual illustratio
 plot(model, "derivative")
 ```
 
+
+## Cross Validation
+
+As described earlier, the goal of the modeling process is not necessarily to achieve maximum $R_{adjusted}^{2}$. A too-close fit of the model to the training data can represent an overfitting to the (error-prone) sample. Instead, the models should predict the (usually unknown) distribution in the reference population as accurately as possible. To estimate how well this is achieved, cross-validation can be performed.
+
+cNORM includes repeated cross-validation: 80 percent of the data is repeatedly drawn as training data and validated against the remaining 20 percent. The training data is stratified by group, but randomly drawn within each group. As with the series of percentile plots, models with an increasing number of terms (i.e., predictors) are calculated during cross-validation. For each number of terms, the RMSE (based on raw scores or norm scores) and R2 (based on norm scores) are calculated for the training data, the validation data, and the complete dataset. Additionally, the 'crossfit' can be calculated as the ratio of R2 in training and validation.
+
+The following example performes a cross-validation based on the elfe data set with 30 repetitions and a number of 3 to 8 terms in the regression function:
+
+```{r cnorm-cv, eval = FALSE}
+    cnorm.cv(model$data, repetitions = 10, min = 3, max = 10)
+```
+
+
+
 # Choosing a Model Family
 
-`cNORM` offers one semi-parametric, distribution-free approach and three parametric families. Each is tailored to a particular kind of test data.
+`cNORM` offers one semi-parametric, distribution-free approach and three parametric families. Each is tailored to a particular kind of test data. The type of distribution is provided to the cnorm function via the `family` parameter, e. g. `family = "cmp"`.
 
-| | Distribution-free (Taylor) | Beta-binomial | CMP | SHASH |
-| :--- | :--- | :--- | :--- | :--- |
-| **Score scale** | Continuous or discrete | Integer, $0 \le y \le n$ | Integer, $y \ge 0$ | Continuous, $y \in \mathbb{R}$ |
-| **Typical tests** | General ability and achievement | Power and accuracy tests | Speeded tests, rate tasks | Continuous measures, response times |
-| **Upper bound** | Post-hoc clipping to $[minRaw, maxRaw]$ | Natural bound ($n$ items) | Open-ended, or truncated via `max_score` | None |
-| **Distributional shape** | Any (empirical) | Binomial with beta mixing | Over-, equi- or under-dispersed | Skewed, light or heavy tails |
-| **Main strength** | Maximum flexibility | Respects fixed item numbers | Models the dispersion directly | Handles negative and uncentred scores |
-| **Function** | `cnorm()` | `cnorm.betabinomial()` | `cnorm.cmp()` | `cnorm.shash()` |
+| | Distribution-free (Taylor) | Beta-binomial | CMP | SHASH | Normal |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Score scale** | Continuous or discrete | Integer, $0 \le y \le n$ | Integer, $y \ge 0$ | Continuous, $y \in \mathbb{R}$ |  Continuous or discrete |
+| **Typical tests** | General ability and achievement | Power and accuracy tests | Speeded tests, rate tasks | Continuous measures, response times | General ability and achievement |
+| **Upper bound** | Post-hoc clipping to $[minRaw, maxRaw]$ | Natural bound ($n$ items) | Open-ended, or truncated via `max_score` | None | None |
+| **Distributional shape** | Any (empirical) | Binomial with beta mixing | Over-, equi- or under-dispersed | Skewed, light or heavy tails | Normal, naive baseline model |
+| **Main strength** | Maximum flexibility | Respects fixed item numbers | Models the dispersion directly | Handles negative and uncentred scores | most parsimonuous |
+| **Family** | `taylor`, `poly`, default | `betabinomial`, `bb` | `cmp` | `normal` | `gaussian`, `normal` |
 
-**Distribution-free models** (`cnorm()`; Lenhard et al., 2018) are the choice when flexibility matters most: the data show irregular features that no standard family captures, you prefer not to assume a distribution, or the relationship between person location and age changes irregularly. Because bivariate polynomials can invert in extreme regions, always inspect `checkConsistency()` and `plotPercentiles()`. Parametric models cannot produce crossing percentile curves by construction.
+**Distribution-free models** (Lenhard et al., 2018) are the choice when flexibility matters most: the data show irregular features that no standard family captures, you prefer not to assume a distribution, or the relationship between person location and age changes irregularly. Because bivariate polynomials can invert in extreme regions, always inspect `checkConsistency()` and `plot(model, "percentiles")`. Parametric models cannot produce crossing percentile curves by construction.
 
-**Beta-binomial models** (`cnorm.betabinomial()`) suit unspeeded power and accuracy tests in which the raw score is the number of correct responses among $n$ items. They respect the fixed ceiling and handle floor and ceiling effects naturally. Sum scores of Rasch-type tests are approximately beta-binomial, which makes the model a good working description rather than an exact one.
+**Beta-binomial models** suit unspeeded power and accuracy tests in which the raw score is the number of correct responses among $n$ items. They respect the fixed ceiling and handle floor and ceiling effects naturally. Sum scores of Rasch-type tests are approximately beta-binomial, which makes the model a good working description rather than an exact one.
 
-**CMP models** (`cnorm.cmp()`) suit speeded tests whose raw score counts the units processed within a time limit, such as cancellation tasks, coding, symbol search or reading fluency. They model the dispersion as an age-dependent parameter instead of assuming it, covering under- and over-dispersion alike. If the test has a hard maximum score, set `max_score`. One limitation deserves mention: for large $\mu$, the skewness of a CMP distribution is approximately $1/\sqrt{\mu\nu}$, i.e., the shape is nearly determined by mean and variance. If skewness and kurtosis vary independently across age, SHASH or the distribution-free approach are more flexible.
+**CMP models** suit speeded tests whose raw score counts the units processed within a time limit, such as cancellation tasks, coding, symbol search or reading fluency. They model the dispersion as an age-dependent parameter instead of assuming it, covering under- and over-dispersion alike. If the test has a hard maximum score, set `max_score`. One limitation deserves mention: for large $\mu$, the skewness of a CMP distribution is approximately $1/\sqrt{\mu\nu}$, i.e., the shape is nearly determined by mean and variance. If skewness and kurtosis vary independently across age, SHASH or the distribution-free approach are more flexible.
 
-**SHASH models** (`cnorm.shash()`) suit continuous raw scores: decimals, response times, physical measurements, or difference scores that can be negative. Four smooth age trajectories (location, scale, skewness and tail weight) describe the whole conditional distribution, which is parsimonious and flexible at the same time, and lets asymmetry and tail weight change across development.
+**SHASH models** suit continuous raw scores: decimals, response times, physical measurements, or difference scores that can be negative. Four smooth age trajectories (location, scale, skewness and tail weight) describe the whole conditional distribution, which is parsimonious and flexible at the same time, and lets asymmetry and tail weight change across development.
+
+**Normal models** are a parsimonuous baseline. In case of normally distributed data across the complete age range, they might fit well, but usually other distribution families are a better choice.
 
 
 # References
