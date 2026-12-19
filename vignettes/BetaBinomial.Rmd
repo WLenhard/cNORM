@@ -125,6 +125,15 @@ diagnostics(model.betabinomial, age = ppvt$age, score = ppvt$raw)
 
 By default, the function fits a third-degree polynomial for both $\alpha$ and $\beta$. However, you can also specify the degrees of the polynomials yourself. Use the parameters 'alpha' and 'beta' for this purpose. If the number of items is not specified using the 'n' parameter, the function will use the maximum raw score (which we do not recommend). For an automatic selection of the model, you can use the autoselect() function, which applies a full grid search for the model with the lowest BIC.
 
+```{r}
+# Provides fit indices
+
+model.betabinomial.auto <- cnorm(raw ~ age, data = ppvt,
+                            family = "betabinomial", n = 228, autoselect=TRUE)
+
+compare(model.betabinomial, model1 = model.betabinomial.auto, age = ppvt$age, score = ppvt$raw)
+```
+
 Norm scores are returned as T-scores by default, but IQ scores, z-scores, percentiles, or customized norm scores specified by a vector 'c(M, SD)' are also possible.
 
 By default, a plot of the manifest and modeled percentile curves is returned, too. Diagramms can also be generated using the 'plot()' function. As with distribution-free modeling, it is always important to have a close look at the percentile curves. Wavy patterns indicate overfitting.

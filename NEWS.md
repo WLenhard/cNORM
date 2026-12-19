@@ -9,10 +9,11 @@ Date: 16.12.2026
 This major revision aims at streamlining the grown code base and to unify the usage
 of the different modeling approaches by using formula noation and a `family` argument.
 The new `cnorm()` function serves as a single entry point for both distribution-free and
-parametric continuous norming. The package now supports six parametric families (Taylor, 
-Beta-binomial, Normal, CMP, Poisson, and SHASH) with consistent S3 methods for prediction, 
-plotting, diagnostics, and model comparison. The release also introduces automatic degree 
-selection via BIC and improved handling of descending scales. 
+parametric continuous norming. The package now supports one distribution-free (Taylor 
+polynomials) and five parametric families (Beta-binomial, Normal, CMP, Poisson, and 
+SHASH) with consistent S3 methods for prediction, plotting, diagnostics, and model 
+comparison. The release also introduces automatic degree selection via BIC and improved 
+handling of descending scales. 
 
 ### Major New Features
 * **Unified `cnorm()` formula & family interface:** `cnorm()` now serves as a single,
