@@ -67,6 +67,7 @@ handling of descending scales.
   `"shash"`), accepting either `max_score` or `n` for bounded/truncated discrete scales.
 
 ### Improvements & Internal Changes
+* All modelling approaches filter cases with non-positive weights
 * **Shared parametric core (`R/parametric_core.R`):** Consolidated duplicated input
   validation, scale resolution, NA-safe polynomial design matrices, Kelley true-score
   confidence intervals, manifest fit diagnostics, ggplot2 percentile plotting, and

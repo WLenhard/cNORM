@@ -117,6 +117,24 @@ cnorm.cmp <- function(age,
   if (length(age) != length(score)) {
     stop("Length of 'age' and 'score' must be the same.")
   }
+
+  # Remove observations with non-positive weights
+  if (!is.null(weights)) {
+
+    keep <- .cnorm_weight_keep(weights)
+
+    age     <- age[keep]
+    score   <- score[keep]
+    weights <- weights[keep]
+
+    if (length(age) == 0L) {
+      stop(
+        "No observations remain after removing cases with non-positive weights.",
+        call. = FALSE
+      )
+    }
+  }
+
   if (!is.null(weights)) {
     if (!is.numeric(weights)) stop("'weights' must be a numeric vector.")
     if (length(weights) != length(age)) {
@@ -138,6 +156,7 @@ cnorm.cmp <- function(age,
   if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) || tol <= 0 || tol >= 1) {
     stop("'tol' must be a single number in (0, 1).")
   }
+
 
   max_score <- cmp_check_max_score(max_score)
 
@@ -1211,6 +1230,23 @@ autoselect.cmp <- function(age,
   if (min_mu < 1) stop("Minimum degree for mu must be >= 1.")
   if (min_nu < -1)
     stop("'min_nu' must be >= -1 (-1 means fixed nu, 0 means constant estimated nu).")
+
+  # Remove observations with non-positive weights
+  if (!is.null(weights)) {
+
+    keep <- .cnorm_weight_keep(weights)
+
+    age     <- age[keep]
+    score   <- score[keep]
+    weights <- weights[keep]
+
+    if (length(age) == 0L) {
+      stop(
+        "No observations remain after removing cases with non-positive weights.",
+        call. = FALSE
+      )
+    }
+  }
   if (!is.numeric(nu) || length(nu) != 1L || !is.finite(nu) || nu <= 0) stop("'nu' must be > 0.")
   max_score <- cmp_check_max_score(max_score)
 

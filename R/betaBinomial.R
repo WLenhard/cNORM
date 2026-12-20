@@ -804,12 +804,6 @@ predict.cnormBetaBinomial <- function(object, ...) {
 predict.cnormBetaBinomial2 <- predict.cnormBetaBinomial
 
 
-#' @rdname predict.cnormBetaBinomial
-#' @export
-#' @family predict
-predict.cnormBetaBinomial2 <- predict.cnormBetaBinomial
-
-
 # --------------------------------------------------------------------------
 # Plotting
 # --------------------------------------------------------------------------
@@ -1072,6 +1066,23 @@ autoselect.betabinomial <- function(age,
   if (is.null(n)) {
     n <- max(score, na.rm = TRUE)
     if (verbose) message("n not specified; using max(score) = ", n)
+  }
+
+  # Remove observations with non-positive weights
+  if (!is.null(weights)) {
+
+    keep <- .cnorm_weight_keep(weights)
+
+    age     <- age[keep]
+    score   <- score[keep]
+    weights <- weights[keep]
+
+    if (length(age) == 0L) {
+      stop(
+        "No observations remain after removing cases with non-positive weights.",
+        call. = FALSE
+      )
+    }
   }
 
   grid <- expand.grid(alpha = min_alpha:max_alpha, beta = min_beta:max_beta, KEEP.OUT.ATTRS = FALSE)

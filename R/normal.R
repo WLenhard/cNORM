@@ -390,6 +390,23 @@ autoselect.normal <- function(age,
   if (max_sigma < min_sigma) stop("'max_sigma' must be >= 'min_sigma'.")
   if (min_mu < 0 || min_sigma < 0) stop("Minimum degrees must be >= 0.")
 
+  # Remove observations with non-positive weights
+  if (!is.null(weights)) {
+
+    keep <- .cnorm_weight_keep(weights)
+
+    age     <- age[keep]
+    score   <- score[keep]
+    weights <- weights[keep]
+
+    if (length(age) == 0L) {
+      stop(
+        "No observations remain after removing cases with non-positive weights.",
+        call. = FALSE
+      )
+    }
+  }
+
   grid <- expand.grid(mu = min_mu:max_mu, sigma = min_sigma:max_sigma, KEEP.OUT.ATTRS = FALSE)
   pairs <- lapply(seq_len(nrow(grid)), function(i) c(grid$mu[i], grid$sigma[i]))
 

@@ -593,6 +593,23 @@ autoselect.shash <- function(age,
   if (!is.numeric(delta) || length(delta) != 1L || !is.finite(delta) || delta <= 0)
     stop("'delta' must be > 0.")
 
+  # Remove observations with non-positive weights
+  if (!is.null(weights)) {
+
+    keep <- .cnorm_weight_keep(weights)
+
+    age     <- age[keep]
+    score   <- score[keep]
+    weights <- weights[keep]
+
+    if (length(age) == 0L) {
+      stop(
+        "No observations remain after removing cases with non-positive weights.",
+        call. = FALSE
+      )
+    }
+  }
+
   grid <- expand.grid(
     mu = min_mu:max_mu, sigma = min_sigma:max_sigma,
     epsilon = min_epsilon:max_epsilon, delta = min_delta:max_delta,

@@ -230,6 +230,48 @@ cNORM.GUI2 <- function(launch.browser = TRUE) {
     data <- as.data.frame(data)
   }
 
+
+  # Restrict formulas to simple variable names
+  if (length(formula) != 3L) {
+    stop(
+      "Formula must have the form response ~ predictor or response ~ 1.",
+      call. = FALSE
+    )
+  }
+
+  lhs_expr <- formula[[2L]]
+  rhs_expr <- formula[[3L]]
+
+  # A variable name must be a symbol, not a function call.
+  # Exclude '.' because it has special meaning in R formulas.
+  is_simple_name <- function(x) {
+    is.symbol(x) && !identical(x, as.name("."))
+  }
+
+  # Response must be a simple variable name.
+  if (!is_simple_name(lhs_expr)) {
+    stop(
+      "The response must be a simple variable name ",
+      "(e.g., raw ~ age). Transformations are not supported.",
+      call. = FALSE
+    )
+  }
+
+  # Allow either one predictor variable or intercept-only formula raw ~ 1.
+  rhs_is_one <- is.numeric(rhs_expr) &&
+    length(rhs_expr) == 1L &&
+    isTRUE(rhs_expr == 1)
+
+  if (!is_simple_name(rhs_expr) && !rhs_is_one) {
+    stop(
+      "The right-hand side must be a single variable name ",
+      "(e.g., raw ~ age) or 1 for conventional norming. ",
+      "Transformations, interactions, and multiple predictors ",
+      "are not supported.",
+      call. = FALSE
+    )
+  }
+
   tt <- stats::terms(formula, data = data)
   if (attr(tt, "response") == 0L) {
     stop("Formula must have a response variable on the left-hand side (e.g., raw ~ age).",
@@ -402,11 +444,11 @@ cNORM.GUI2 <- function(launch.browser = TRUE) {
 #' backwards compatible with the classical vector interface
 #' (\code{cnorm(raw = ..., group = ...)} or \code{cnorm(raw = ..., age = ..., width = ...)}).
 #'
-#' @param formula Optional model formula of the form \code{raw ~ age} (continuous
-#'   norming) or \code{raw ~ 1} (conventional single-group norming, \code{family = "poly"}
-#'   only). For backwards compatibility, passing a numeric vector as the first
-#'   positional argument is still interpreted as \code{raw} (and a numeric second
-#'   positional argument as \code{group}).
+#' @param formula Optional model formula. Only simple numeric variable names
+#'   are supported, e.g., \code{raw ~ age} or \code{raw ~ group}.
+#'   Conventional single-group norming uses \code{raw ~ 1}.
+#'   Transformations, interactions, and multiple explanatory variables
+#'   are not supported.
 #' @param data Optional data frame containing the variables referenced in \code{formula}
 #'   (and optionally \code{weights}).
 #' @param family Modeling family:
@@ -661,8 +703,6 @@ cnorm <- function(formula = NULL,
     stop("`raw` and `age` must have the same length.")
   if (!is.null(weights) && length(weights) != length(raw))
     stop("`weights` must have the same length as `raw`.")
-  if (!is.null(weights) && any(weights <= 0, na.rm = TRUE))
-    stop("`weights` must be positive, non-zero values (see computeWeights).")
 
   silent <- !plot
 
@@ -689,6 +729,21 @@ cnorm <- function(formula = NULL,
   df_in <- df_in[stats::complete.cases(df_in), , drop = FALSE]
   if (nrow(df_in) == 0L)
     stop("After removing missing values no observations remain.")
+
+  # Remove observations with non-positive weights
+  if (!is.null(weights)) {
+
+    keep <- .cnorm_weight_keep(df_in$weights)
+
+    df_in <- df_in[keep, , drop = FALSE]
+
+    if (nrow(df_in) == 0L) {
+      stop(
+        "No observations remain after removing cases with non-positive weights.",
+        call. = FALSE
+      )
+    }
+  }
 
   weights_name <- if (!is.null(weights)) "weights" else NULL
 

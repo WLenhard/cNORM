@@ -29,11 +29,11 @@ taylorSwift(
 )
 }
 \arguments{
-\item{formula}{Optional model formula of the form \code{raw ~ age} (continuous
-norming) or \code{raw ~ 1} (conventional single-group norming, \code{family = "poly"}
-only). For backwards compatibility, passing a numeric vector as the first
-positional argument is still interpreted as \code{raw} (and a numeric second
-positional argument as \code{group}).}
+\item{formula}{Optional model formula. Only simple numeric variable names
+are supported, e.g., \code{raw ~ age} or \code{raw ~ group}.
+Conventional single-group norming uses \code{raw ~ 1}.
+Transformations, interactions, and multiple explanatory variables
+are not supported.}
 
 \item{group}{Legacy vector interface: numeric vector of grouping variable (e.g., grade).
 If neither \code{group} nor \code{age} is provided, conventional norming is applied.}

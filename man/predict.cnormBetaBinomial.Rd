@@ -8,8 +8,6 @@
 \method{predict}{cnormBetaBinomial}(object, ...)
 
 \method{predict}{cnormBetaBinomial2}(object, ...)
-
-\method{predict}{cnormBetaBinomial2}(object, ...)
 }
 \arguments{
 \item{object}{Fitted model object of class \code{"cnormBetaBinomial"} or

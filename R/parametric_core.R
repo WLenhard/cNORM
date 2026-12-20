@@ -149,6 +149,43 @@
        call. = FALSE)
 }
 
+
+#' Identify and warn about non-positive case weights
+#' @keywords internal
+#' @noRd
+.cnorm_weight_keep <- function(weights) {
+
+  if (is.null(weights)) {
+    return(NULL)
+  }
+
+  if (!is.numeric(weights) || is.complex(weights)) {
+    stop("'weights' must be a real numeric vector.", call. = FALSE)
+  }
+
+  # NA/NaN values are retained here and handled by the
+  # existing non-finite-value filtering.
+  nonpositive <- !is.na(weights) & weights <= 0
+
+  n_removed <- sum(nonpositive)
+
+  if (n_removed > 0L) {
+    warning(
+      sprintf(
+        paste0(
+          "Removed %d observation(s) with non-positive ",
+          "case weights (<= 0)."
+        ),
+        n_removed
+      ),
+      call. = FALSE
+    )
+  }
+
+  !nonpositive
+}
+
+
 #' Shared input validation and finite-case cleaning for parametric models
 #'
 #' @param age Numeric predictor vector.
@@ -177,11 +214,22 @@
     if (length(weights) != length(age)) {
       stop("Length of 'weights' must match length of 'age' and 'score'.", call. = FALSE)
     }
-    if (any(weights < 0, na.rm = TRUE)) {
-      stop("'weights' must be non-negative.", call. = FALSE)
-    }
-    if (all(weights == 0, na.rm = TRUE)) {
-      stop("All 'weights' are zero. The model cannot be fitted.", call. = FALSE)
+  }
+
+  # Remove observations with non-positive weights
+  if (!is.null(weights)) {
+
+    keep <- .cnorm_weight_keep(weights)
+
+    age     <- age[keep]
+    score   <- score[keep]
+    weights <- weights[keep]
+
+    if (length(age) == 0L) {
+      stop(
+        "No observations remain after removing cases with non-positive weights.",
+        call. = FALSE
+      )
     }
   }
 
