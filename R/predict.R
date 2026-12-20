@@ -205,68 +205,27 @@ predictRaw <-
 #' @seealso rawTable
 #' @references Eid, M. & Schmidt, K. (2012). Testtheorie und Testkonstruktion. Hogrefe.
 #' @family predict
-#' @export
-normTable.default <- function(A,
-                      model,
-                      minNorm = NULL,
-                      maxNorm = NULL,
-                      minRaw = NULL,
-                      maxRaw = NULL,
-                      start = NULL,
-                      end = NULL,
-                      step = NULL,
-                      monotonuous = TRUE,
-                      CI = .9,
-                      reliability = NULL,
-                      pretty = TRUE,
-                      ...) {
-
-  # Harmonize start/end and minRaw/maxRaw across all model families
+#' Internal Taylor polynomial implementation for normTable()
+#' @keywords internal
+#' @noRd
+.normTable_taylor <- function(A,
+                              model,
+                              minNorm = NULL,
+                              maxNorm = NULL,
+                              minRaw = NULL,
+                              maxRaw = NULL,
+                              start = NULL,
+                              end = NULL,
+                              step = NULL,
+                              monotonuous = TRUE,
+                              CI = .9,
+                              reliability = NULL,
+                              pretty = TRUE,
+                              ...) {
   if (!is.null(start) && is.null(minRaw)) minRaw <- start
-  if (!is.null(end) && is.null(maxRaw))   maxRaw <- end
-  if (!is.null(minRaw) && is.null(start)) start <- minRaw
-  if (!is.null(maxRaw) && is.null(end))   end <- maxRaw
+  if (!is.null(end)   && is.null(maxRaw)) maxRaw <- end
 
-  if (isBeta(model)) {
-    return(normTable.betabinomial(model, A, CI = CI, reliability = reliability))
-  } else if (isSHASH(model)) {
-    return(normTable.shash(
-      model,
-      A,
-      start = start,
-      end = end,
-      step = if (is.null(step)) 1 else step,
-      CI = CI,
-      reliability = reliability
-    ))
-  } else if (isCMP(model)) {
-    # For count data, step is strictly an integer (default 1)
-    res <- normTable.cmp(
-      model,
-      ages = A,
-      start = start,
-      end = end,
-      step = if (is.null(step) || step < 1) 1L else as.integer(round(step)),
-      CI = CI,
-      reliability = reliability,
-      ...
-    )
-    if (length(A) == 1L && is.list(res) && !is.data.frame(res)) {
-      return(res[[1L]])
-    } else {
-      return(res)
-    }
-  } else if (isNormal(model)) {
-    return(normTable.normal(
-      model,
-      ages = A,
-      start = start,
-      end = end,
-      step = if (is.null(step)) 1 else step,
-      CI = CI,
-      reliability = reliability
-    ))
-  } else if (isTaylor(model)) {
+  if (isTaylor(model)) {
     model <- model$model
   } else if (!inherits(model, "cnormModel")) {
     stop("Please provide a valid cnorm model object.")
@@ -274,10 +233,6 @@ normTable.default <- function(A,
 
   if (model$useAge && !is.numeric(A)) {
     stop("Please specify age.")
-  }
-
-  if (is.null(model)) {
-    stop("No model specified")
   }
 
   if (is.null(CI) || is.na(CI)) {
@@ -296,31 +251,25 @@ normTable.default <- function(A,
     }
   }
 
+  is_perc_scale <- is.null(model$scaleM) || is.na(model$scaleM) ||
+    is.null(model$scaleSD) || is.na(model$scaleSD)
+
   if (is.null(minNorm) || is.na(minNorm)) {
-    minNorm <- model$scaleM - 2.5 * model$scaleSD
+    minNorm <- if (is_perc_scale) (model$minL1 %||% 0.01) else model$scaleM - 2.5 * model$scaleSD
   }
-
   if (is.null(maxNorm) || is.na(maxNorm)) {
-    maxNorm <- model$scaleM + 2.5 * model$scaleSD
+    maxNorm <- if (is_perc_scale) (model$maxL1 %||% 0.99) else model$scaleM + 2.5 * model$scaleSD
   }
-
-  if (is.null(minNorm) || is.null(maxNorm)) {
+  if (is.null(minNorm) || is.null(maxNorm) || is.na(minNorm) || is.na(maxNorm)) {
     stop("Please specify minNorm and maxNorm.")
   }
 
   if (is.null(step) || is.na(step)) {
-    step <- model$scaleSD / 10
+    step <- if (is_perc_scale) 0.01 else model$scaleSD / 10
   }
 
-  descend <- model$descend
-
-  if (is.null(minRaw) || is.na(minRaw)) {
-    minRaw <- model$minRaw
-  }
-
-  if (is.null(maxRaw) || is.na(maxRaw)) {
-    maxRaw <- model$maxRaw
-  }
+  if (is.null(minRaw) || is.na(minRaw)) minRaw <- model$minRaw
+  if (is.null(maxRaw) || is.na(maxRaw)) maxRaw <- model$maxRaw
 
   tables <- vector("list", length(A))
 
@@ -348,8 +297,10 @@ normTable.default <- function(A,
 
     normTable <- do.call(rbind, Map(data.frame, norm = norm, raw = raw))
 
-    if (!is.na(model$scaleM) && !is.na(model$scaleSD)) {
+    if (!is_perc_scale) {
       normTable$percentile <- pnorm((normTable$norm - model$scaleM) / model$scaleSD) * 100
+    } else {
+      normTable$percentile <- normTable$norm * 100
     }
 
     if (monotonuous) {
@@ -357,26 +308,25 @@ normTable.default <- function(A,
     }
 
     if (rel) {
-      zPredicted <- reliability * (normTable$norm - model$scaleM) / model$scaleSD
-      normTable$lowerCI    <- (zPredicted - se) * model$scaleSD + model$scaleM
-      normTable$upperCI    <- (zPredicted + se) * model$scaleSD + model$scaleM
+      if (!is_perc_scale) {
+        zPredicted <- reliability * (normTable$norm - model$scaleM) / model$scaleSD
+        normTable$lowerCI    <- (zPredicted - se) * model$scaleSD + model$scaleM
+        normTable$upperCI    <- (zPredicted + se) * model$scaleSD + model$scaleM
+      } else {
+        zPredicted <- reliability * qnorm(pmin(pmax(normTable$norm, 1e-12), 1 - 1e-12))
+        normTable$lowerCI    <- pnorm(zPredicted - se)
+        normTable$upperCI    <- pnorm(zPredicted + se)
+      }
       normTable$lowerCI_PR <- pnorm(zPredicted - se) * 100
       normTable$upperCI_PR <- pnorm(zPredicted + se) * 100
     }
 
-    if (pretty)
-      tables[[x]] <- prettyPrint(normTable)
-    else
-      tables[[x]] <- normTable
+    tables[[x]] <- if (pretty) prettyPrint(normTable) else normTable
   }
 
   names(tables) <- A
 
-  if (length(A) == 1) {
-    return(tables[[1]])
-  } else {
-    return(tables)
-  }
+  if (length(A) == 1L) tables[[1L]] else tables
 }
 
 
@@ -438,8 +388,8 @@ rawTable <- function(A,
                      pretty = TRUE) {
   if (isParametric(model)) {
     stop("rawTable() is only applicable for Taylor polynomial models. ",
-         "For parametric models (Beta-Binomial, CMP, SHASH), use normTable() instead, ",
-         "which directly tabulates raw scores to norm scores.")
+         "For parametric models (Beta-Binomial, Normal, CMP/Poisson, SHASH), ",
+         "use normTable() instead, which directly tabulates raw scores to norm scores.")
   }
 
   if (isTaylor(model)) {
@@ -448,7 +398,7 @@ rawTable <- function(A,
     stop("Please provide a cnorm object.")
   }
 
-  if (model$useAge && !is.numeric(A)) {
+  if (isTRUE(model$useAge) && !is.numeric(A)) {
     stop("Please specify age.")
   }
 
@@ -492,6 +442,9 @@ rawTable <- function(A,
     }
   }
 
+  is_perc_scale <- is.null(model$scaleM) || is.na(model$scaleM) ||
+    is.null(model$scaleSD) || is.na(model$scaleSD)
+
   tables <- vector("list", length(A))
 
   for (x in seq_along(A)) {
@@ -512,44 +465,46 @@ rawTable <- function(A,
 
     table <- do.call(rbind, Map(data.frame, raw = raw, norm = norm))
 
-    if (!is.na(model$scaleM) && !is.na(model$scaleSD)) {
+    if (!is_perc_scale) {
       table$percentile <- pnorm((table$norm - model$scaleM) / model$scaleSD) * 100
+    } else {
+      table$percentile <- pmin(pmax(table$norm, 0), 1) * 100
     }
 
-    if (model$descend) {
-      table <- table[order(table$raw, decreasing = TRUE), ]
+    if (isTRUE(model$descend)) {
+      table <- table[order(table$raw, decreasing = TRUE), , drop = FALSE]
     }
 
     if (monotonuous) {
       table$norm <- enforce_monotone_middle(table$norm, descend = FALSE)
-      if (!is.null(table$percentile)) {
+      if (!is_perc_scale) {
         table$percentile <- pnorm((table$norm - model$scaleM) / model$scaleSD) * 100
+      } else {
+        table$percentile <- pmin(pmax(table$norm, 0), 1) * 100
       }
     }
 
     if (rel) {
-      zPredicted <- reliability * (table$norm - model$scaleM) / model$scaleSD
-      table$lowerCI    <- (zPredicted - se) * model$scaleSD + model$scaleM
-      table$upperCI    <- (zPredicted + se) * model$scaleSD + model$scaleM
+      if (!is_perc_scale) {
+        zPredicted <- reliability * (table$norm - model$scaleM) / model$scaleSD
+        table$lowerCI    <- (zPredicted - se) * model$scaleSD + model$scaleM
+        table$upperCI    <- (zPredicted + se) * model$scaleSD + model$scaleM
+      } else {
+        zPredicted <- reliability * qnorm(pmin(pmax(table$norm, 1e-12), 1 - 1e-12))
+        table$lowerCI    <- pnorm(zPredicted - se)
+        table$upperCI    <- pnorm(zPredicted + se)
+      }
       table$lowerCI_PR <- pnorm(zPredicted - se) * 100
       table$upperCI_PR <- pnorm(zPredicted + se) * 100
     }
 
-    if (pretty)
-      tables[[x]] <- prettyPrint(table)
-    else
-      tables[[x]] <- table
+    tables[[x]] <- if (pretty) prettyPrint(table) else table
   }
 
-  names(tables) <- A
+  names(tables) <- as.character(A)
 
-  if (length(A) == 1) {
-    return(tables[[1]])
-  } else {
-    return(tables)
-  }
+  if (length(A) == 1L) tables[[1L]] else tables
 }
-
 
 #' Create a table based on first order derivative of the regression model for specific age
 #'
@@ -636,103 +591,92 @@ derivationTable <-
 #'
 #' @family predict
 #' @export
-predictNorm <-
-  function(raw,
-           A,
-           model,
-           minNorm = NULL,
-           maxNorm = NULL,
-           force = TRUE,
-           silent = FALSE) {
-    if (!inherits(model, "cnormModel") && !inherits(model, "cnorm")) {
-      stop("Please provide a cnorm object.")
-    }
-
-    if (length(raw) == 1 && is.na(raw)) {
-      return(rep(NA, times = length(A)))
-    } else if (!is.numeric(raw)) {
-      stop("Please provide a single numeric value or a numeric vector for the raw score.")
-    }
-
-    if (length(A) == 1 && is.na(A)) {
-      return(rep(NA, times = length(raw)))
-    } else if (!is.numeric(A)) {
-      stop("Please provide a single numeric value or a numeric vector for A.")
-    }
-
-    if (length(A) > 1 &&
-        length(raw) > 1 && length(raw) != length(A)) {
-      stop("A and raw need to have the same length.")
-    }
-
-    if (length(A) == 0 || length(raw) == 0) {
-      return(NULL)
-    }
-
-    if (isTaylor(model)) {
-      if (is.null(minNorm)) {
-        minNorm <- attributes(model$data)$scaleMean - (attributes(model$data)$scaleSD * 2.5)
-      }
-
-      if (is.null(maxNorm)) {
-        maxNorm <- attributes(model$data)$scaleMean + (attributes(model$data)$scaleSD * 2.5)
-      }
-
-      model <- model$model
-    } else if (inherits(model, "cnormModel")) {
-      scM  <- model$scaleM %||% attributes(model)$scaleMean
-      scSD <- model$scaleSD %||% attributes(model)$scaleSD
-      if (is.null(minNorm)) {
-        minNorm <- scM - (scSD * 2.5)
-      }
-      if (is.null(maxNorm)) {
-        maxNorm <- scM + (scSD * 2.5)
-      }
-    } else {
-      if (is.null(minNorm) || is.null(maxNorm)) {
-        stop("ERROR: Please specify minimum and maximum norm score")
-      }
-    }
-
-    if (length(raw) == 1 && length(A) == 1) {
-      return(predictNormByRoots(raw, A, model, minNorm, maxNorm, force = force))
-    } else if (length(raw) > 1 || length(A) > 1) {
-      if (length(raw) == 1) {
-        raw <- rep(raw, length(A))
-      } else if (length(A) == 1) {
-        A <- rep(A, length(raw))
-      }
-
-      # Hash for de-duplication of redundant lookups
-      hash <- paste0(raw, "_", A)
-
-      normTable <- na.omit(data.frame(A = A, raw = raw, hash = hash))
-      normTable <- normTable[!duplicated(normTable[, "hash"]), ]
-
-      if (nrow(normTable) > 500 && !silent) {
-        cat("Retrieving norm scores, please stand by ...\n")
-      }
-      raw2 <- normTable$raw
-      A2   <- normTable$A
-      n    <- length(raw2)
-      values <- rep(NA_real_, n)
-
-      for (i in seq_len(n)) {
-        v <- predictNormByRoots(raw2[[i]], A2[[i]], model, minNorm, maxNorm, force = force)
-        if (length(v) == 0) {
-          v <- NA
-        }
-        values[[i]] <- v
-      }
-
-      values <- values[match(hash, normTable$hash)]
-      return(values)
-    } else {
-      stop(
-        "Please check raw and A value. Both have to be either single values or vectors of the same length."
-      )
-    }
+predictNorm <- function(raw,
+                        A,
+                        model,
+                        minNorm = NULL,
+                        maxNorm = NULL,
+                        force = TRUE,
+                        silent = FALSE) {
+  if (!inherits(model, "cnormModel") && !inherits(model, "cnorm")) {
+    stop("Please provide a cnorm object.")
   }
+
+  if (length(raw) == 1 && is.na(raw)) {
+    return(rep(NA, times = length(A)))
+  } else if (!is.numeric(raw)) {
+    stop("Please provide a single numeric value or a numeric vector for the raw score.")
+  }
+
+  if (length(A) == 1 && is.na(A)) {
+    return(rep(NA, times = length(raw)))
+  } else if (!is.numeric(A)) {
+    stop("Please provide a single numeric value or a numeric vector for A.")
+  }
+
+  if (length(A) > 1 && length(raw) > 1 && length(raw) != length(A)) {
+    stop("A and raw need to have the same length.")
+  }
+
+  if (length(A) == 0 || length(raw) == 0) {
+    return(NULL)
+  }
+
+  if (isTaylor(model)) {
+    scM  <- attributes(model$data)$scaleMean
+    scSD <- attributes(model$data)$scaleSD
+    model <- model$model
+  } else if (inherits(model, "cnormModel")) {
+    scM  <- model$scaleM %||% attributes(model)$scaleMean
+    scSD <- model$scaleSD %||% attributes(model)$scaleSD
+  } else {
+    scM <- NA_real_; scSD <- NA_real_
+  }
+
+  is_perc_scale <- is.null(scM) || is.na(scM) || is.null(scSD) || is.na(scSD)
+  if (is.null(minNorm)) {
+    minNorm <- if (is_perc_scale) (model$minL1 %||% 1e-4) else scM - (scSD * 2.5)
+  }
+  if (is.null(maxNorm)) {
+    maxNorm <- if (is_perc_scale) (model$maxL1 %||% (1 - 1e-4)) else scM + (scSD * 2.5)
+  }
+
+  if (length(raw) == 1 && length(A) == 1) {
+    return(predictNormByRoots(raw, A, model, minNorm, maxNorm, force = force))
+  } else if (length(raw) > 1 || length(A) > 1) {
+    if (length(raw) == 1) {
+      raw <- rep(raw, length(A))
+    } else if (length(A) == 1) {
+      A <- rep(A, length(raw))
+    }
+
+    hash <- paste0(raw, "_", A)
+
+    normTable <- na.omit(data.frame(A = A, raw = raw, hash = hash))
+    normTable <- normTable[!duplicated(normTable[, "hash"]), ]
+
+    if (nrow(normTable) > 500 && !silent) {
+      cat("Retrieving norm scores, please stand by ...\n")
+    }
+    raw2 <- normTable$raw
+    A2   <- normTable$A
+    n    <- length(raw2)
+    values <- rep(NA_real_, n)
+
+    for (i in seq_len(n)) {
+      v <- predictNormByRoots(raw2[[i]], A2[[i]], model, minNorm, maxNorm, force = force)
+      if (length(v) == 0) v <- NA
+      values[[i]] <- v
+    }
+
+    values <- values[match(hash, normTable$hash)]
+    return(values)
+  } else {
+    stop(
+      "Please check raw and A value. Both have to be either single values or vectors of the same length."
+    )
+  }
+}
 
 
 #' Format raw and norm tables
@@ -745,16 +689,16 @@ predictNorm <-
 #' @noRd
 prettyPrint <- function(table) {
   if (colnames(table)[1] == "raw")
-    tab <- table[match(unique(table$norm), table$norm), ]
+    tab <- table[match(unique(table$norm), table$norm), , drop = FALSE]
   else
-    tab <- table[match(unique(table$raw), table$raw), ]
+    tab <- table[match(unique(table$raw), table$raw), , drop = FALSE]
 
-  if (nrow(tab) == 1)
+  if (nrow(tab) == 1L)
     return(tab)
 
   for (i in seq_len(nrow(tab))) {
     x <- which(tab[i, 2] == table[, 2])
-    if (length(x) > 1) {
+    if (length(x) > 1L) {
       label <- paste0(table[x[1], 1], " - ", table[x[length(x)], 1])
       tab[i, 1] <- label
     }
@@ -765,7 +709,8 @@ prettyPrint <- function(table) {
   else
     tab$raw <- round(tab$raw, digits = 2)
 
-  tab$percentile <- round(tab$percentile, digits = 1)
+  if (!is.null(tab$percentile))
+    tab$percentile <- round(tab$percentile, digits = 1)
 
   if (!is.null(tab$lowerCI_PR))
     tab$lowerCI_PR <- round(tab$lowerCI_PR, 1)
@@ -779,9 +724,8 @@ prettyPrint <- function(table) {
   if (!is.null(tab$upperCI))
     tab$upperCI <- round(tab$upperCI, 2)
 
-  return(tab)
+  tab
 }
-
 
 #' Internal helper to enforce monotonicity outward from the middle,
 #' robust to NA values.

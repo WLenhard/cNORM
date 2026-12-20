@@ -17,27 +17,30 @@ plotNorm(
 )
 }
 \arguments{
-\item{model}{The regression model, usually from the 'cnorm', 'cnorm.betabinomial', 'cnorm.cmp', or 'cnorm.shash' function}
+\item{model}{The regression model from \code{\link{cnorm}} or any parametric
+\code{cnorm.*} constructor.}
 
-\item{age}{In case of parametric models, please provide the age vector}
+\item{age}{Optional numeric age vector for parametric models (defaults to stored
+training data when omitted).}
 
-\item{score}{In case of parametric models, please provide the score vector}
+\item{score}{Optional numeric raw score vector for parametric models (defaults to
+stored training data when omitted).}
 
-\item{width}{In case of parametric models, please provide the width for the sliding window.
-If null, the function tries to determine a sensible setting.}
+\item{width}{Optional sliding window width for parametric models. If \code{NULL},
+determined automatically.}
 
-\item{weights}{Vector or variable name in the dataset with weights for each
-individual case. If NULL, no weights are used.}
+\item{weights}{Optional vector or column name with observation weights.}
 
-\item{group}{An optional grouping variable, use empty string for no group, the variable name
-for Taylor polynomial models or a vector with the groups for parametric models}
+\item{group}{Controls faceting by group: \code{FALSE} (default, no faceting),
+\code{TRUE} (auto-group), a column name string in \code{model$data} (Taylor),
+or a grouping vector matching \code{age}/\code{score}.}
 
-\item{minNorm}{lower bound of fitted norm scores}
+\item{minNorm}{Lower bound of fitted norm scores (Taylor models).}
 
-\item{maxNorm}{upper bound of fitted norm scores}
+\item{maxNorm}{Upper bound of fitted norm scores (Taylor models).}
 
 \item{type}{Type of display: 0 = plot manifest against fitted values, 1 = plot
-manifest against difference values}
+manifest against difference values.}
 }
 \value{
 A ggplot object representing the norm scores plot.
@@ -46,23 +49,8 @@ A ggplot object representing the norm scores plot.
 This function plots the manifest norm score against the fitted norm score from
 the inverse regression model per group. This helps to inspect the precision
 of the modeling process. The scores should not deviate too far from
-the regression line. Applicable for Taylor polynomial, beta-binomial, CMP, and shash models.
-}
-\examples{
-\dontrun{
-# Taylor polynomial model
-model <- cnorm(raw = elfe$raw, group = elfe$group)
-plot(model, "norm")
-
-# Beta-binomial model
-model.bb <- cnorm.betabinomial(elfe$group, elfe$raw, n = 28)
-plotNorm(model.bb, age = elfe$group, score = elfe$raw)
-
-# Conway-Maxwell-Poisson model
-model.cmp <- cnorm.cmp(speeded$age, speeded$raw)
-plotNorm(model.cmp, age = speeded$age, score = speeded$raw)
-}
-
+the regression line. Applicable for Taylor polynomial, beta-binomial, Normal,
+CMP / Poisson, and SHASH models.
 }
 \seealso{
 Other plot:

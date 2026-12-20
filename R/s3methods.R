@@ -38,7 +38,11 @@
       newdata <- as.data.frame(newdata)
     }
     pred_candidates <- unique(c(object$var_names$predictor, "age", "group"))
-    resp_candidates <- unique(c(object$var_names$response, "score", "raw", "fluency"))
+    resp_candidates <- if (type == "raw") {
+      unique(c("norm", "normValue", object$var_names$response, "score", "raw"))
+    } else {
+      unique(c(object$var_names$response, "score", "raw", "fluency"))
+    }
 
     pred_col <- pred_candidates[pred_candidates %in% colnames(newdata)][1L]
     resp_col <- resp_candidates[resp_candidates %in% colnames(newdata)][1L]
@@ -154,32 +158,72 @@ diagnostics <- function(model, ...) {
 #' \code{cnormBetaBinomial2}, \code{cnormShash}, \code{cnormCMP}, or
 #' \code{cnormNormal}). Accepts either the classical argument order
 #' \code{normTable(A, model, ...)} or the model-first order
-#' \code{normTable(model, A, ...)}.
+#' \code{normTable(model, A, ...)} (including named \code{ages = ...}).
 #'
 #' @param A Age / grouping value(s), or a fitted model object (if using model-first order).
 #' @param model A fitted model object, or age / grouping value(s) (if \code{A} is the model).
-#' @param ... Further arguments passed to the family-specific implementation.
+#' @param ... Further arguments passed to the family-specific implementation
+#'   (e.g., \code{start}/\code{end} or \code{minRaw}/\code{maxRaw}, \code{step},
+#'   \code{minNorm}, \code{maxNorm}, \code{range}, \code{CI}, \code{reliability},
+#'   \code{pretty}, \code{mid_p}).
 #' @return A data frame (single age for Taylor models) or a named list of data frames
 #'   (one per age).
+#' @seealso \code{\link{rawTable}}, \code{\link{normTable.betabinomial}},
+#'   \code{\link{normTable.normal}}, \code{\link{normTable.cmp}},
+#'   \code{\link{normTable.shash}}
 #' @export
 #' @family model
-normTable <- function(A, model, ...) {
-  if ((isCnormFit(A) || inherits(A, "cnormModel")) && is.numeric(model)) {
-    tmp <- A
-    A <- model
-    model <- tmp
+normTable <- function(A, model = NULL, ...) {
+  dots <- list(...)
+
+  if (missing(A)) {
+    if ("ages" %in% names(dots)) {
+      A <- dots$ages
+      dots$ages <- NULL
+    } else if (!is.null(model) &&
+               ((isTaylor(model) && !isTRUE(model$model$useAge)) ||
+                (inherits(model, "cnormModel") && !isTRUE(model$useAge)))) {
+      A <- 0
+    } else {
+      stop("Please provide numeric age/group value(s) together with the model.",
+           call. = FALSE)
+    }
+  } else if (isCnormFit(A) || inherits(A, "cnormModel")) {
+    if (is.numeric(model)) {
+      tmp <- A; A <- model; model <- tmp
+    } else if (is.null(model) && "ages" %in% names(dots)) {
+      model <- A
+      A <- dots$ages
+      dots$ages <- NULL
+    } else if (is.null(model) &&
+               ((isTaylor(A) && !isTRUE(A$model$useAge)) ||
+                (inherits(A, "cnormModel") && !isTRUE(A$useAge)))) {
+      model <- A
+      A <- 0
+    } else {
+      stop("Please provide numeric age/group value(s) together with the model.",
+           call. = FALSE)
+    }
+  }
+
+  if (is.null(model)) {
+    stop("Please provide a fitted cNORM model object.", call. = FALSE)
+  }
+
+  if (isParametric(model) && (!is.numeric(A) || length(A) == 0L || any(!is.finite(A)))) {
+    stop("'ages' must be a non-empty vector of finite numbers.", call. = FALSE)
   }
 
   if (isBeta(model)) {
-    normTable.betabinomial(model, ages = A, ...)
+    do.call(normTable.betabinomial, c(list(model = model, ages = A), dots))
   } else if (isSHASH(model)) {
-    normTable.shash(model, ages = A, ...)
+    do.call(normTable.shash, c(list(model = model, ages = A), dots))
   } else if (isCMP(model)) {
-    normTable.cmp(model, ages = A, ...)
+    do.call(normTable.cmp, c(list(model = model, ages = A), dots))
   } else if (isNormal(model)) {
-    normTable.normal(model, ages = A, ...)
+    do.call(normTable.normal, c(list(model = model, ages = A), dots))
   } else {
-    normTable.default(A, model, ...)
+    do.call(.normTable_taylor, c(list(A = A, model = model), dots))
   }
 }
 
@@ -228,7 +272,11 @@ plotCnorm <- function(x, y, ...) {
 
 #' @rdname printSubset
 #' @export
-print.cnorm <- function(x, ...) printSubset(x, ...)
+print.cnorm <- function(x, ...) {
+  print(printSubset(x, ...))
+  invisible(x)
+}
+
 
 #' @rdname modelSummary
 #' @export
@@ -357,7 +405,11 @@ print.cnormBetaBinomial <- function(x, ...) {
     cat("- Location (mu) polynomial degree:", x$mu, "\n")
     cat("- Scale (sigma) polynomial degree:", x$sigma, "\n")
   }
-  cat("- Maximum score (n):", attr(x$result, "max"), "\n\n")
+  cat("- Maximum score (n):", attr(x$result, "max"), "\n")
+  if (isTRUE(attr(x$result, "descend"))) {
+    cat("- Direction: Descending (lower raw scores = higher norm scores)\n")
+  }
+  cat("\n")
 
   cat("Sample size:", attr(x$result, "N"), "\n")
   cat("Age range:", attr(x$result, "ageMin"), "to", attr(x$result, "ageMax"), "\n\n")
@@ -368,6 +420,7 @@ print.cnormBetaBinomial <- function(x, ...) {
   cat("- AIC:", 2 * length(x$result$par) + 2 * x$result$value, "\n")
   invisible(x)
 }
+
 
 #' @rdname print.cnormBetaBinomial
 #' @export
@@ -614,27 +667,28 @@ nobs.cnormShash <- nobs.cnormBetaBinomial
 #' Extract Fitted Values from cNORM Models
 #'
 #' Returns model-implied fitted values on the training sample: either predicted
-#' raw scores / conditional means (\code{type = "mean"} or \code{"raw"}, default)
-#' or fitted norm scores (\code{type = "norm"}).
+#' raw scores / conditional means (\code{type = "mean"} or \code{"raw"}, treated
+#' as synonyms across all model families) or fitted norm scores (\code{type = "norm"}).
 #'
 #' @param object A fitted cNORM model object.
-#' @param type Character string: \code{"raw"} (for \code{cnorm}) / \code{"mean"}
-#'   (for parametric models), or \code{"norm"} for fitted norm scores.
+#' @param type Character string: \code{"raw"} / \code{"mean"} (predicted raw scores
+#'   or conditional means), or \code{"norm"} (fitted norm scores).
 #' @param ... Additional arguments passed to \code{predict()} when \code{type = "norm"}.
 #' @return A numeric vector of fitted values.
 #' @name fitted.cnormFit
 #' @export
-fitted.cnorm <- function(object, type = c("raw", "norm"), ...) {
+fitted.cnorm <- function(object, type = c("raw", "mean", "norm"), ...) {
   type <- match.arg(type)
-  if (type == "raw") {
+  if (type %in% c("raw", "mean")) {
     return(as.numeric(object$model$fitted.values))
   }
   predict.cnorm(object, type = "norm", ...)
 }
 
+
 #' @rdname fitted.cnormFit
 #' @export
-fitted.cnormBetaBinomial <- function(object, type = c("mean", "norm"), ...) {
+fitted.cnormBetaBinomial <- function(object, type = c("mean", "raw", "norm"), ...) {
   type <- match.arg(type)
   if (is.null(object$data)) {
     stop("Training data are not stored in this model object.")
@@ -656,7 +710,7 @@ fitted.cnormBetaBinomial2 <- fitted.cnormBetaBinomial
 
 #' @rdname fitted.cnormFit
 #' @export
-fitted.cnormNormal <- function(object, type = c("mean", "norm"), ...) {
+fitted.cnormNormal <- function(object, type = c("mean", "raw", "norm"), ...) {
   type <- match.arg(type)
   if (is.null(object$data)) {
     stop("Training data are not stored in this model object.")
@@ -669,7 +723,7 @@ fitted.cnormNormal <- function(object, type = c("mean", "norm"), ...) {
 
 #' @rdname fitted.cnormFit
 #' @export
-fitted.cnormShash <- function(object, type = c("mean", "norm"), ...) {
+fitted.cnormShash <- function(object, type = c("mean", "raw", "norm"), ...) {
   type <- match.arg(type)
   if (is.null(object$data)) {
     stop("Training data are not stored in this model object.")
@@ -684,7 +738,7 @@ fitted.cnormShash <- function(object, type = c("mean", "norm"), ...) {
 
 #' @rdname fitted.cnormFit
 #' @export
-fitted.cnormCMP <- function(object, type = c("mean", "norm"), ...) {
+fitted.cnormCMP <- function(object, type = c("mean", "raw", "norm"), ...) {
   type <- match.arg(type)
   if (is.null(object$data)) {
     stop("Training data are not stored in this model object.")

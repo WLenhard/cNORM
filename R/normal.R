@@ -377,9 +377,15 @@ autoselect.normal <- function(age,
                               plot      = TRUE,
                               verbose   = TRUE,
                               descend   = FALSE) {
-  if (length(age) != length(score)) stop("Length of 'age' and 'score' must be the same.")
-  if (!is.null(weights) && length(weights) != length(age))
-    stop("Length of 'weights' must match length of 'age' and 'score'.")
+  if (!is.numeric(age) || !is.numeric(score))
+    stop("'age' and 'score' must be numeric vectors.")
+  if (length(age) != length(score))
+    stop("Length of 'age' and 'score' must be the same.")
+  if (!is.null(weights) && (!is.numeric(weights) || length(weights) != length(age)))
+    stop("'weights' must be a numeric vector with the same length as 'age' and 'score'.")
+  if (!all(is.finite(c(min_mu, max_mu, min_sigma, max_sigma))) ||
+      any(c(min_mu, max_mu, min_sigma, max_sigma) != round(c(min_mu, max_mu, min_sigma, max_sigma))))
+    stop("The degree limits must be finite integers.")
   if (max_mu < min_mu) stop("'max_mu' must be >= 'min_mu'.")
   if (max_sigma < min_sigma) stop("'max_sigma' must be >= 'min_sigma'.")
   if (min_mu < 0 || min_sigma < 0) stop("Minimum degrees must be >= 0.")
@@ -412,20 +418,28 @@ autoselect.normal <- function(age,
            BIC = if (is.finite(d$BIC)) d$BIC else Inf,
            AIC = d$AIC, logLik = d$log_likelihood,
            converged = isTRUE(d$converged),
+           at_bound  = isTRUE(m$at_bound),
            status = if (!is.finite(d$BIC)) "error"
            else if (!isTRUE(d$converged)) "not_converged" else "ok",
            message = NA_character_)
     }, error = function(e) {
       list(mu = p[1L], sigma = p[2L], model = NULL,
            BIC = Inf, AIC = NA_real_, logLik = NA_real_,
-           converged = FALSE, status = "error", message = conditionMessage(e))
+           converged = FALSE, at_bound = NA, status = "error",
+           message = conditionMessage(e))
     })
   }
 
   report_fn <- function(r) {
     if (!verbose) return(invisible(NULL))
-    tag <- switch(r$status, ok = "", not_converged = "  (not strictly converged)",
-                  error = paste0("  [error: ", r$message, "]"))
+    tag <- if (r$status == "error") {
+      paste0("  [error: ", r$message, "]")
+    } else {
+      paste0(
+        if (r$status == "not_converged") "  (not strictly converged)" else "",
+        if (isTRUE(r$at_bound)) "  (sigma at boundary)" else ""
+      )
+    }
     cat(sprintf("  mu=%d, sigma=%s : BIC = %s%s\n",
                 r$mu, fmt_sigma(r$sigma), formatC(r$BIC, digits = 3, format = "f"), tag))
     utils::flush.console()
@@ -443,15 +457,34 @@ autoselect.normal <- function(age,
     verbose     = verbose
   )
 
-  bics <- vapply(all_res, `[[`, numeric(1), "BIC")
+  bics     <- vapply(all_res, `[[`, numeric(1), "BIC")
+  status   <- vapply(all_res, `[[`, character(1), "status")
+  at_bound <- vapply(all_res, function(r) isTRUE(r$at_bound), logical(1))
+
   if (all(!is.finite(bics))) {
     stop("Selection failed: no model produced a finite BIC.")
   }
-  current <- all_res[[which.min(bics)]]
+
+  clean <- which(status == "ok" & !at_bound & is.finite(bics))
+  if (length(clean) > 0L) {
+    pool <- clean
+  } else {
+    conv_pool <- which(status == "ok" & is.finite(bics))
+    if (length(conv_pool) > 0L) {
+      pool <- conv_pool
+      warning("No candidate model converged cleanly with log(sigma) inside its admissible range. ",
+              "The best converged candidate was selected; inspect $selection$evaluated and consider lower degrees.")
+    } else {
+      pool <- which(status != "error" & is.finite(bics))
+      warning("No candidate model converged strictly. ",
+              "The best remaining candidate was selected; inspect $selection$evaluated and consider lower degrees.")
+    }
+  }
+  current <- all_res[[pool[which.min(bics[pool])]]]
 
   evaluated <- do.call(rbind, lapply(all_res, function(r) {
     data.frame(mu = r$mu, sigma = r$sigma, BIC = r$BIC, AIC = r$AIC,
-               logLik = r$logLik, converged = r$converged,
+               logLik = r$logLik, converged = r$converged, at_bound = r$at_bound,
                status = r$status, message = r$message, stringsAsFactors = FALSE)
   }))
   evaluated <- evaluated[order(evaluated$BIC), , drop = FALSE]
@@ -476,14 +509,17 @@ autoselect.normal <- function(age,
 #'
 #' Generates norm tables for specific ages based on a fitted \code{cnormNormal} model.
 #'
-#' @param model Fitted model object of class \code{"cnormNormal"}.
+#' @param model Fitted model object of class \code{"cnormNormal"} (also accepts
+#'   reversed order \code{(ages, model)}).
 #' @param ages Numeric vector of age points.
 #' @param start Minimum raw score (defaults to observed minimum).
 #' @param end Maximum raw score (defaults to observed maximum).
 #' @param step Step size between consecutive raw scores (default 1).
 #' @param CI Confidence coefficient (0-1, default 0.9).
 #' @param reliability Optional reliability coefficient (0-1) for Kelley CIs.
-#' @param range Maximum absolute z score in the norm table (default 3).
+#' @param range Maximum absolute z score in the norm table (default 3;
+#'   \code{NULL} or \code{Inf} disables clipping).
+#' @param minRaw,maxRaw Optional aliases for \code{start} and \code{end}.
 #' @return Named list of data frames (one per age).
 #' @export
 normTable.normal <- function(model,
@@ -493,8 +529,19 @@ normTable.normal <- function(model,
                              step = 1,
                              CI = .9,
                              reliability = NULL,
-                             range = 3) {
+                             range = 3,
+                             minRaw = NULL,
+                             maxRaw = NULL) {
+  if (is.numeric(model) && isNormal(ages)) {
+    tmp <- model; model <- ages; ages <- tmp
+  }
   if (!isNormal(model)) stop("Wrong object. Please provide object from class 'cnormNormal'.")
+  if (is.null(range)) range <- Inf
+  if (!is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
+    stop("'range' must be a single positive number (or Inf).")
+  }
+  if (is.null(start) && !is.null(minRaw)) start <- minRaw
+  if (is.null(end)   && !is.null(maxRaw)) end   <- maxRaw
   if (is.null(start)) start <- attr(model$result, "min")
   if (is.null(end))   end   <- attr(model$result, "max")
   if (is.null(step))  step  <- 1
@@ -526,7 +573,7 @@ normTable.normal <- function(model,
       z    <- pmin(pmax(z_raw, -z_max), z_max)
     }
 
-    z    <- pmin(pmax(z, -range), range)           # new
+    z    <- pmin(pmax(z, -range), range)
     norm <- if (!is.na(mScale) && !is.na(sdScale)) mScale + sdScale * z else rep(NA_real_, length(z))
     df <- data.frame(
       x = x, Px = Px, Pcum = cum,
@@ -538,6 +585,87 @@ normTable.normal <- function(model,
   names(result) <- as.character(ages)
   result
 }
+
+
+#' Diagnostic Statistics for Normal Continuous Norming Model
+#'
+#' @param object An object of class \code{"cnormNormal"}.
+#' @param age Optional numeric vector of ages.
+#' @param score Optional numeric vector of raw scores.
+#' @param weights Optional numeric vector of observation weights.
+#' @return List of diagnostic statistics.
+#' @export
+diagnostics.normal <- function(object, age = NULL, score = NULL, weights = NULL) {
+  if (!isNormal(object)) stop("Wrong object. Please provide object from class 'cnormNormal'.")
+
+  n_obs          <- attr(object$result, "N")
+  n_params       <- length(object$result$par)
+  log_likelihood <- -object$result$value
+  AIC            <- 2 * n_params - 2 * log_likelihood
+  BIC            <- n_params * log(n_obs) - 2 * log_likelihood
+
+  mu_estimates    <- object$mu_est
+  sigma_estimates <- object$sigma_est
+  n_mu    <- length(mu_estimates)
+  n_sigma <- length(sigma_estimates)
+
+  se <- object$se
+  if (is.null(se) || length(se) != n_mu + n_sigma) {
+    se <- rep(NA_real_, n_mu + n_sigma)
+  }
+  mu_se    <- se[seq_len(n_mu)]
+  sigma_se <- se[n_mu + seq_len(n_sigma)]
+
+  zfun <- function(est, s) ifelse(is.na(s) | s == 0, NA_real_, est / s)
+  pfun <- function(z) ifelse(is.na(z), NA_real_, 2 * stats::pnorm(-abs(z)))
+
+  mu_z_values    <- zfun(mu_estimates, mu_se)
+  sigma_z_values <- zfun(sigma_estimates, sigma_se)
+  mu_p_values    <- pfun(mu_z_values)
+  sigma_p_values <- pfun(sigma_z_values)
+
+  converged     <- object$result$convergence == 0
+  n_evaluations <- object$result$counts["function"]
+  message <- switch(
+    as.character(object$result$convergence),
+    "0"  = "Successful convergence",
+    "1"  = "Maximum iterations reached",
+    "10" = "Degeneracy in Nelder-Mead simplex",
+    "51" = "Warning from L-BFGS-B",
+    "52" = "Error from L-BFGS-B",
+    paste("Convergence code:", object$result$convergence)
+  )
+
+  max_abs_gradient <- attr(object$result, "max_abs_gradient")
+  if (is.null(max_abs_gradient) && is.numeric(object$result$gradient) && length(object$result$gradient) > 0L) {
+    max_abs_gradient <- max(abs(object$result$gradient), na.rm = TRUE)
+  }
+  if (is.null(max_abs_gradient)) max_abs_gradient <- NA_real_
+  hessian_cond <- attr(object$result, "hessian_cond") %||% NA_real_
+
+  R2 <- NA_real_; rmse <- NA_real_; bias <- NA_real_; note <- NULL
+  if (!is.null(age) && !is.null(score)) {
+    mf   <- .cnorm_manifest_fit(object, age, score, weights)
+    R2   <- mf$R2; rmse <- mf$rmse; bias <- mf$bias
+  } else {
+    note <- "No age and raw scores provided. Cannot calculate R2, RMSE, and bias."
+  }
+
+  list(
+    mu_degree = object$mu_degree, sigma_degree = object$sigma_degree,
+    n_obs = n_obs, n_params = n_params,
+    log_likelihood = log_likelihood, AIC = AIC, BIC = BIC,
+    R2 = R2, rmse = rmse, bias = bias,
+    mu_estimates = mu_estimates, sigma_estimates = sigma_estimates,
+    mu_se = mu_se, sigma_se = sigma_se,
+    mu_z_values = mu_z_values, sigma_z_values = sigma_z_values,
+    mu_p_values = mu_p_values, sigma_p_values = sigma_p_values,
+    converged = converged, n_evaluations = n_evaluations,
+    max_gradient = max_abs_gradient, max_abs_gradient = max_abs_gradient,
+    hessian_cond = hessian_cond, message = message, note = note
+  )
+}
+
 
 #' Summarize a Normal Continuous Norming Model
 #'
@@ -608,92 +736,6 @@ summary.cnormNormal <- function(object, ...) {
   invisible(diag)
 }
 
-#' Diagnostic Statistics for Normal Continuous Norming Model
-#'
-#' @param object An object of class \code{"cnormNormal"}.
-#' @param age Optional numeric vector of ages.
-#' @param score Optional numeric vector of raw scores.
-#' @param weights Optional numeric vector of observation weights.
-#' @return List of diagnostic statistics.
-#' @export
-diagnostics.normal <- function(object, age = NULL, score = NULL, weights = NULL) {
-  if (!isNormal(object)) stop("Wrong object. Please provide object from class 'cnormNormal'.")
-
-  n_obs          <- attr(object$result, "N")
-  n_params       <- length(object$result$par)
-  log_likelihood <- -object$result$value
-  AIC            <- 2 * n_params - 2 * log_likelihood
-  BIC            <- n_params * log(n_obs) - 2 * log_likelihood
-
-  mu_estimates    <- object$mu_est
-  sigma_estimates <- object$sigma_est
-  n_mu    <- length(mu_estimates)
-  n_sigma <- length(sigma_estimates)
-
-  se <- object$se
-  if (is.null(se) || length(se) != n_mu + n_sigma) {
-    se <- rep(NA_real_, n_mu + n_sigma)
-  }
-  mu_se    <- se[seq_len(n_mu)]
-  sigma_se <- se[n_mu + seq_len(n_sigma)]
-
-  zfun <- function(est, s) ifelse(is.na(s) | s == 0, NA_real_, est / s)
-  pfun <- function(z) ifelse(is.na(z), NA_real_, 2 * stats::pnorm(-abs(z)))
-
-  mu_z_values    <- zfun(mu_estimates, mu_se)
-  sigma_z_values <- zfun(sigma_estimates, sigma_se)
-  mu_p_values    <- pfun(mu_z_values)
-  sigma_p_values <- pfun(sigma_z_values)
-
-  converged     <- object$result$convergence == 0
-  n_evaluations <- object$result$counts["function"]
-  message <- switch(
-    as.character(object$result$convergence),
-    "0"  = "Successful convergence",
-    "1"  = "Maximum iterations reached",
-    "10" = "Degeneracy in Nelder-Mead simplex",
-    "51" = "Warning from L-BFGS-B",
-    "52" = "Error from L-BFGS-B",
-    paste("Convergence code:", object$result$convergence)
-  )
-
-  max_gradient <- NA_real_
-  if (!is.null(object$result$hessian)) {
-    max_gradient <- tryCatch(
-      max(abs(eigen(object$result$hessian, only.values = TRUE)$values), na.rm = TRUE),
-      error = function(e) NA_real_
-    )
-  }
-  max_abs_gradient <- attr(object$result, "max_abs_gradient")
-  if (is.null(max_abs_gradient) && is.numeric(object$result$gradient) && length(object$result$gradient) > 0L) {
-    max_abs_gradient <- max(abs(object$result$gradient), na.rm = TRUE)
-  }
-  if (is.null(max_abs_gradient)) max_abs_gradient <- NA_real_
-  hessian_cond <- attr(object$result, "hessian_cond") %||% NA_real_
-
-  R2 <- NA_real_; rmse <- NA_real_; bias <- NA_real_; note <- NULL
-  if (!is.null(age) && !is.null(score)) {
-    mf   <- .cnorm_manifest_fit(object, age, score, weights)
-    R2   <- mf$R2; rmse <- mf$rmse; bias <- mf$bias
-  } else {
-    note <- "No age and raw scores provided. Cannot calculate R2, RMSE, and bias."
-  }
-
-  list(
-    mu_degree = object$mu_degree, sigma_degree = object$sigma_degree,
-    n_obs = n_obs, n_params = n_params,
-    log_likelihood = log_likelihood, AIC = AIC, BIC = BIC,
-    R2 = R2, rmse = rmse, bias = bias,
-    mu_estimates = mu_estimates, sigma_estimates = sigma_estimates,
-    mu_se = mu_se, sigma_se = sigma_se,
-    mu_z_values = mu_z_values, sigma_z_values = sigma_z_values,
-    mu_p_values = mu_p_values, sigma_p_values = sigma_p_values,
-    converged = converged, n_evaluations = n_evaluations,
-    max_gradient = max_gradient, max_abs_gradient = max_abs_gradient,
-    hessian_cond = hessian_cond, message = message, note = note
-  )
-}
-
 #' Predict Norm Scores from Raw Scores for a Normal Model
 #'
 #' Calculates norm scores, z-scores, or percentile ranks from raw scores, age,
@@ -730,5 +772,5 @@ predict.cnormNormal <- function(object, ...) {
 
   mScale  <- attr(object$result, "scaleMean")
   sdScale <- attr(object$result, "scaleSD")
-  if (!is.na(mScale) && !is.na(sdScale)) mScale + sdScale * z_scores else stats::pnorm(z_scores) * 100
+  if (!is.na(mScale) && !is.na(sdScale)) mScale + sdScale * z_scores else stats::pnorm(z_raw) * 100
 }

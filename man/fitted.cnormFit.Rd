@@ -10,23 +10,23 @@
 \alias{fitted.cnormCMP}
 \title{Extract Fitted Values from cNORM Models}
 \usage{
-\method{fitted}{cnorm}(object, type = c("raw", "norm"), ...)
+\method{fitted}{cnorm}(object, type = c("raw", "mean", "norm"), ...)
 
-\method{fitted}{cnormBetaBinomial}(object, type = c("mean", "norm"), ...)
+\method{fitted}{cnormBetaBinomial}(object, type = c("mean", "raw", "norm"), ...)
 
-\method{fitted}{cnormBetaBinomial2}(object, type = c("mean", "norm"), ...)
+\method{fitted}{cnormBetaBinomial2}(object, type = c("mean", "raw", "norm"), ...)
 
-\method{fitted}{cnormNormal}(object, type = c("mean", "norm"), ...)
+\method{fitted}{cnormNormal}(object, type = c("mean", "raw", "norm"), ...)
 
-\method{fitted}{cnormShash}(object, type = c("mean", "norm"), ...)
+\method{fitted}{cnormShash}(object, type = c("mean", "raw", "norm"), ...)
 
-\method{fitted}{cnormCMP}(object, type = c("mean", "norm"), ...)
+\method{fitted}{cnormCMP}(object, type = c("mean", "raw", "norm"), ...)
 }
 \arguments{
 \item{object}{A fitted cNORM model object.}
 
-\item{type}{Character string: \code{"raw"} (for \code{cnorm}) / \code{"mean"}
-(for parametric models), or \code{"norm"} for fitted norm scores.}
+\item{type}{Character string: \code{"raw"} / \code{"mean"} (predicted raw scores
+or conditional means), or \code{"norm"} (fitted norm scores).}
 
 \item{...}{Additional arguments passed to \code{predict()} when \code{type = "norm"}.}
 }
@@ -35,6 +35,6 @@ A numeric vector of fitted values.
 }
 \description{
 Returns model-implied fitted values on the training sample: either predicted
-raw scores / conditional means (\code{type = "mean"} or \code{"raw"}, default)
-or fitted norm scores (\code{type = "norm"}).
+raw scores / conditional means (\code{type = "mean"} or \code{"raw"}, treated
+as synonyms across all model families) or fitted norm scores (\code{type = "norm"}).
 }

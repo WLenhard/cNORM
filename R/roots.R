@@ -1,20 +1,3 @@
-#' Internal function for retrieving regression function coefficients at specific age
-#'
-#' The function is an inline for searching zeros in the inverse regression
-#' function. It collapses the regression function at a specific age and simplifies
-#' the coefficients.
-#' @param raw The raw value (subtracted from the intercept)
-#' @param age The age
-#' @param model The cNORM regression model
-#'
-#' @return The coefficients
-calcPolyInL <- function(raw, age, model) {
-  k <- model$k
-  coeff <- model$coefficients
-  return(calcPolyInLBase2(raw, age, coeff, k))
-}
-
-
 #' Internal function for retrieving regression function coefficients at specific
 #' age
 #'
@@ -58,17 +41,9 @@ calcPolyInLBase2 <- function(raw, age, coeff, k) {
 
 
 predictNormByRoots <- function(raw, age, model,
-                                minNorm, maxNorm,
-                                polynom = NULL,
-                                force = TRUE,
-                                covariate = NULL) {
-
-  if (!is.null(covariate)) {
-    if (is.null(model$coefficients)) {
-      stop("Covariate specified, but model does not include covariate")
-    }
-    # model$coefficients <- simplifyCoefficients(model$coefficients, covariate)
-  }
+                               minNorm, maxNorm,
+                               polynom = NULL,
+                               force = TRUE) {
 
   # Build the polynomial in L (norm) at the requested age.
   if (is.null(polynom)) {
@@ -98,30 +73,39 @@ predictNormByRoots <- function(raw, age, model,
     return(output)
   }
 
-  # Direction of search: which side of the model's prediction at scaleM
-  # is `raw` on?  IMPORTANT: do NOT clip, otherwise the comparison flips
-  # near the clipping boundary.
-  raw_at_scaleM <- predictRaw(model$scaleM, age, model$coefficients)
-
-  if (raw > raw_at_scaleM) {
-    output <- output[output > model$scaleM & output <= maxNorm]
-  } else if (raw < raw_at_scaleM) {
-    output <- output[output < model$scaleM & output >= minNorm]
+  # Direction of search: which side of the model's prediction at the scale center
+  # is `raw` on? IMPORTANT: do NOT clip, otherwise the comparison flips near
+  # the clipping boundary. Respect `descend` (lower raw = higher norm score).
+  center_norm <- if (!is.null(model$scaleM) && is.finite(model$scaleM)) {
+    model$scaleM
   } else {
-    return(model$scaleM)
+    (minNorm + maxNorm) / 2
+  }
+  raw_at_center <- predictRaw(center_norm, age, model$coefficients)
+
+  if (raw == raw_at_center) {
+    return(center_norm)
+  }
+
+  descend <- isTRUE(model$descend)
+  above_center <- if (descend) raw < raw_at_center else raw > raw_at_center
+
+  if (above_center) {
+    output <- output[output > center_norm & output <= maxNorm]
+  } else {
+    output <- output[output < center_norm & output >= minNorm]
   }
 
   if (length(output) == 1L) {
     return(output)
   } else if (length(output) > 1L) {
-    # Multiple plausible roots: take the one closest to scaleM.
-    return(output[which.min((output - model$scaleM)^2)])
+    # Multiple plausible roots: take the one closest to the scale center.
+    return(output[which.min((output - center_norm)^2)])
   }
 
   # ------------------------------------------------------------------
-  # Fallback: numerical search.  optimize() always returns a value in
-  # [minNorm, maxNorm], so we must judge success by the *objective*,
-  # not by the position.
+  # Fallback: numerical search. optimize() always returns a value in
+  # [minNorm, maxNorm], so we judge success by the objective residual.
   # ------------------------------------------------------------------
   functionToMinimize <- function(norm) {
     currentRawValue <- predictRaw(norm = norm, age = age,
@@ -133,8 +117,6 @@ predictNormByRoots <- function(raw, age, model,
                       lower = minNorm, upper = maxNorm,
                       tol   = .Machine$double.eps^0.5)
 
-  # Tolerance on the residual raw score.  Anything below ~1e-3 is a
-  # genuine root for any realistic raw-score scale.
   raw_residual_tol <- 1e-3
 
   if (sqrt(optimum$objective) <= raw_residual_tol) {
@@ -152,10 +134,9 @@ predictNormByRoots <- function(raw, age, model,
 
   # force = TRUE: clip to the bound on the side of the distribution
   # that the raw score lies on.
-  if (raw > raw_at_scaleM) {
+  if (above_center) {
     return(maxNorm)
   } else {
     return(minNorm)
   }
 }
-

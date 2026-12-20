@@ -9,21 +9,35 @@ normTable.betabinomial(
   ages,
   n = NULL,
   m = NULL,
+  start = NULL,
+  end = NULL,
+  minRaw = NULL,
+  maxRaw = NULL,
   range = 3,
   CI = 0.9,
   reliability = NULL
 )
 }
 \arguments{
-\item{model}{Fitted model of class \code{"cnormBetaBinomial"} or \code{"cnormBetaBinomial2"}.}
+\item{model}{Fitted model of class \code{"cnormBetaBinomial"} or
+\code{"cnormBetaBinomial2"} (also accepts reversed order \code{(ages, model)}).}
 
 \item{ages}{Numeric vector of age points.}
 
-\item{n}{Optional maximum score.}
+\item{n}{Optional maximum score (number of trials).}
 
-\item{m}{Optional output truncation bound (probabilities are still computed on 0:n).}
+\item{m}{Optional output upper truncation bound (probabilities are still
+computed on the full support \code{0:n}).}
 
-\item{range}{Range of norm scores in standard deviations (default 3).}
+\item{start}{Optional minimum displayed raw score (default 0; probabilities
+are still computed on \code{0:n}).}
+
+\item{end}{Optional alias for \code{m}.}
+
+\item{minRaw, maxRaw}{Optional aliases for \code{start} and \code{end}.}
+
+\item{range}{Range of norm scores in standard deviations (default 3;
+\code{NULL} or \code{Inf} disables clipping).}
 
 \item{CI}{Confidence coefficient (0-1, default 0.9).}
 

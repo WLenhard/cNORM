@@ -7,93 +7,6 @@
 # Internal helpers (retained for backwards compatibility with internal tests)
 # --------------------------------------------------------------------------
 
-#' Build a raw polynomial design matrix with intercept
-#'
-#' @param x A numeric vector.
-#' @param degree Degree of the raw polynomial.
-#' @return A numeric matrix with columns 1, x, x^2, ..., x^degree.
-#' @keywords internal
-bb_design_matrix <- function(x, degree) {
-  .cnorm_poly_design(x, degree)
-}
-
-#' Resolve a norm scale specification
-#'
-#' @param scale Either a character ("T", "IQ", "z", anything else = percentile)
-#'   or a numeric vector of length 2 with mean and sd.
-#' @return A numeric vector c(mean, sd); c(NA, NA) indicates percentile output.
-#' @keywords internal
-bb_resolve_scale <- function(scale) {
-  if (is.numeric(scale) && length(scale) == 2L) {
-    return(c(scale[1L], scale[2L]))
-  }
-  if (is.character(scale) && length(scale) == 1L) {
-    return(switch(scale,
-                  "IQ" = c(100, 15),
-                  "z"  = c(0, 1),
-                  "T"  = c(50, 10),
-                  c(NA_real_, NA_real_)))
-  }
-  c(NA_real_, NA_real_)
-}
-
-#' Validate and clean age / score / weights input for beta-binomial models
-#'
-#' @param age Numeric vector of predictor values.
-#' @param score Numeric vector of response values.
-#' @param weights Optional numeric vector of weights.
-#' @return A list with elements age, score, weights, and data.
-#' @keywords internal
-bb_prepare_data <- function(age, score, weights = NULL) {
-  if (length(age) != length(score)) {
-    stop("Length of 'age' and 'score' must be the same.")
-  }
-  if (!is.null(weights) && length(weights) != length(age)) {
-    stop("Length of 'weights' must match length of 'age' and 'score'.")
-  }
-  if (!is.null(weights)) {
-    if (any(weights < 0, na.rm = TRUE)) stop("'weights' must be non-negative.")
-    if (all(weights == 0, na.rm = TRUE)) stop("All 'weights' are zero. The model cannot be fitted.")
-  }
-
-  vectors_to_check <- list(age = age, score = score)
-  if (!is.null(weights)) vectors_to_check$weights <- weights
-
-  if (any(vapply(vectors_to_check, function(x) any(!is.finite(x)), logical(1)))) {
-    message("Vector(s) contained non-finite values (NA, NaN, Inf). These cases will be removed.")
-    tmp <- do.call(filter_complete, vectors_to_check)
-    age   <- tmp[[1L]]
-    score <- tmp[[2L]]
-    if (!is.null(weights)) weights <- tmp[[3L]]
-  }
-
-  if (length(age) < 2L) {
-    stop("Insufficient valid observations after removing non-finite cases.")
-  }
-  if (stats::sd(age) == 0) {
-    stop("'age' has zero variance. Age-dependent modelling requires ",
-         "variability in the predictor.")
-  }
-  if (any(score < 0)) {
-    stop("'score' contains negative values. ",
-         "Beta-binomial modelling requires positive integers (including zero). ",
-         "Please consider using Taylor polynomials (function 'cnorm') or ",
-         "Sinh-Arcsinh distributions (function 'cnorm.shash') instead, ",
-         "or transform your data to positive integers.")
-  }
-  if (any(score != floor(score))) {
-    stop("'score' contains non-integer values. ",
-         "Beta-binomial modelling requires positive integers (including zero). ",
-         "Please consider using Taylor polynomials (function 'cnorm') or ",
-         "Sinh-Arcsinh distributions (function 'cnorm.shash') instead, ",
-         "or transform your data to positive integers.")
-  }
-
-  fit_data <- data.frame(age = age, score = score)
-  if (!is.null(weights)) fit_data$weights <- weights
-
-  list(age = age, score = score, weights = weights, data = fit_data)
-}
 
 #' Beta-binomial distribution on the full support 0:n
 #'
@@ -267,16 +180,26 @@ cnorm.betabinomial1 <- function(age,
                                 scale = "T",
                                 plot = TRUE,
                                 descend = FALSE) {
-  cleaned <- bb_prepare_data(age, score, weights)
+  sc <- .cnorm_resolve_scale(scale)
+  cleaned <- .cnorm_prepare_parametric(
+    age = age, score = score, weights = weights,
+    integer_only = TRUE, non_negative = TRUE,
+    max_degree = max(mu, sigma)
+  )
   age     <- cleaned$age
   score   <- cleaned$score
   weights <- cleaned$weights
 
   if (is.null(n)) n <- max(score)
+  if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 || n != round(n)) {
+    stop("'n' must be a single positive integer.")
+  }
+  n <- as.integer(n)
   if (max(score) > n) stop("'score' contains values larger than n = ", n, ".")
-  if (stats::sd(score) == 0) stop("'score' has zero variance. The model cannot be fitted.")
 
-  age_std   <- standardize(age)
+  age_mean <- mean(age)
+  age_sd   <- stats::sd(age)
+  age_std  <- if (is.finite(age_sd) && age_sd > 0) (age - age_mean) / age_sd else rep(0, length(age))
   score_std <- standardize(score)
 
   b_mu    <- .cnorm_qr_basis(.cnorm_poly_design(age_std, mu))
@@ -319,18 +242,16 @@ cnorm.betabinomial1 <- function(age,
   result$gradient <- gradient_log_likelihood(result$par, X = Z_mu, Z = Z_sigma,
                                              y = y, weights = weights)
 
-  scaleMSD <- bb_resolve_scale(scale)
-
-  attr(result, "age_mean")         <- mean(age)
-  attr(result, "age_sd")           <- stats::sd(age)
+  attr(result, "age_mean")         <- age_mean
+  attr(result, "age_sd")           <- age_sd
   attr(result, "ageMin")           <- min(age)
   attr(result, "ageMax")           <- max(age)
   attr(result, "score_mean")       <- mean(score)
   attr(result, "score_sd")         <- stats::sd(score)
   attr(result, "max")              <- n
   attr(result, "N")                <- length(score)
-  attr(result, "scaleMean")        <- scaleMSD[1L]
-  attr(result, "scaleSD")          <- scaleMSD[2L]
+  attr(result, "scaleMean")        <- sc$M
+  attr(result, "scaleSD")          <- sc$SD
   attr(result, "descend")          <- isTRUE(descend)
   attr(result, "max_abs_gradient") <- max(abs(result$gradient), na.rm = TRUE)
   attr(result, "hessian_cond")     <- bt$hessian_cond
@@ -376,7 +297,12 @@ cnorm.betabinomial2 <- function(age,
                                 scale = "T",
                                 plot = TRUE,
                                 descend = FALSE) {
-  cleaned <- bb_prepare_data(age, score, weights)
+  sc <- .cnorm_resolve_scale(scale)
+  cleaned <- .cnorm_prepare_parametric(
+    age = age, score = score, weights = weights,
+    integer_only = TRUE, non_negative = TRUE,
+    max_degree = max(alpha_degree, beta_degree)
+  )
   age     <- cleaned$age
   score   <- cleaned$score
   weights <- cleaned$weights
@@ -385,11 +311,16 @@ cnorm.betabinomial2 <- function(age,
     n <- max(score)
     message("Using max(score) = ", n, " as the maximum score.")
   }
+  if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 || n != round(n)) {
+    stop("'n' must be a single positive integer.")
+  }
+  n <- as.integer(n)
   if (max(score) > n) stop("'score' contains values larger than n = ", n, ".")
 
-  age_std <- standardize(age)
+  age_mean <- mean(age)
+  age_sd   <- stats::sd(age)
+  age_std  <- if (is.finite(age_sd) && age_sd > 0) (age - age_mean) / age_sd else rep(0, length(age))
 
-  # QR-orthogonalized polynomial design matrices
   b_alpha <- .cnorm_qr_basis(.cnorm_poly_design(age_std, alpha_degree))
   b_beta  <- .cnorm_qr_basis(.cnorm_poly_design(age_std, beta_degree))
   Z_alpha <- b_alpha$Z
@@ -469,7 +400,6 @@ cnorm.betabinomial2 <- function(age,
   result$gradient <- gradient_log_likelihood2(result$par, X = Z_alpha, Z = Z_beta,
                                               y = y, n = n, weights = weights)
 
-  # Check whether linear predictors hit clamp bounds [-20, 20] at observed ages
   n_a <- ncol(Z_alpha)
   eta_a <- drop(Z_alpha %*% result$par[seq_len(n_a)])
   eta_b <- drop(Z_beta  %*% result$par[n_a + seq_len(ncol(Z_beta))])
@@ -481,18 +411,16 @@ cnorm.betabinomial2 <- function(age,
             "Consider reducing model complexity.")
   }
 
-  scaleMSD <- bb_resolve_scale(scale)
-
-  attr(result, "age_mean")         <- mean(age)
-  attr(result, "age_sd")           <- stats::sd(age)
+  attr(result, "age_mean")         <- age_mean
+  attr(result, "age_sd")           <- age_sd
   attr(result, "ageMin")           <- min(age)
   attr(result, "ageMax")           <- max(age)
   attr(result, "score_mean")       <- mean(score)
   attr(result, "score_sd")         <- stats::sd(score)
   attr(result, "max")              <- n
   attr(result, "N")                <- length(score)
-  attr(result, "scaleMean")        <- scaleMSD[1L]
-  attr(result, "scaleSD")          <- scaleMSD[2L]
+  attr(result, "scaleMean")        <- sc$M
+  attr(result, "scaleSD")          <- sc$SD
   attr(result, "descend")          <- isTRUE(descend)
   attr(result, "max_abs_gradient") <- max(abs(result$gradient), na.rm = TRUE)
   attr(result, "hessian_cond")     <- bt$hessian_cond
@@ -514,6 +442,7 @@ cnorm.betabinomial2 <- function(age,
   if (plot) print(plot.cnormBetaBinomial(model, age, score, weights = weights))
   model
 }
+
 
 #' Fit a beta-binomial regression model for continuous norming
 #'
@@ -553,23 +482,35 @@ cnorm.betabinomial <- function(age,
                                scale = "T",
                                plot = TRUE,
                                descend = FALSE) {
+  if (!is.numeric(age) || !is.numeric(score)) {
+    stop("'age' and 'score' must be numeric vectors.")
+  }
   if (length(age) != length(score)) {
     stop("Length of 'age' and 'score' must be the same.")
   }
   if (!(is.numeric(mode) && length(mode) == 1L && mode %in% c(1, 2))) {
     stop("'mode' must be 1 or 2.")
   }
+  if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) ||
+      alpha < 0 || alpha != round(alpha)) {
+    stop("'alpha' must be a non-negative integer.")
+  }
+  if (!is.numeric(beta) || length(beta) != 1L || !is.finite(beta) ||
+      beta < 0 || beta != round(beta)) {
+    stop("'beta' must be a non-negative integer.")
+  }
+  alpha <- as.integer(alpha)
+  beta  <- as.integer(beta)
+
+  if (any(score < 0, na.rm = TRUE) || any(abs(score - round(score)) > 1e-8, na.rm = TRUE)) {
+    stop("'score' must contain only non-negative integers for beta-binomial modeling. ",
+         "For continuous or negative scores, consider family = 'poly' (cnorm) or ",
+         "family = 'shash' (cnorm.shash).")
+  }
+
   if (is.null(n)) {
     n <- max(score, na.rm = TRUE)
     message("n parameter not specified, using the maximum score in the data instead. Consider to provide n manually.")
-  }
-
-  if (!(all(score >= 0, na.rm = TRUE) && all(score == floor(score), na.rm = TRUE))) {
-    warning("The score variable needs to include only positive integers for modelling with beta-binomial distributions. Trying to use Taylor polynomials instead (function 'cnorm').")
-    return(cnorm(
-      raw = score, age = age, weights = weights,
-      scale = scale, descend = descend, plot = plot
-    ))
   }
 
   if (mode == 2) {
@@ -585,7 +526,6 @@ cnorm.betabinomial <- function(age,
   }
 }
 
-
 # --------------------------------------------------------------------------
 # Prediction of distribution parameters
 # --------------------------------------------------------------------------
@@ -600,7 +540,12 @@ predictCoefficients <- function(model, ages, n = NULL) {
   if (!inherits(model, "cnormBetaBinomial")) {
     stop("Wrong object. Please provide object from class 'cnormBetaBinomial'.")
   }
-  ages_std <- (ages - attr(model$result, "age_mean")) / attr(model$result, "age_sd")
+  age_sd <- attr(model$result, "age_sd")
+  ages_std <- if (is.finite(age_sd) && age_sd > 0) {
+    (ages - attr(model$result, "age_mean")) / age_sd
+  } else {
+    rep(0, length(ages))
+  }
   X_new <- .cnorm_poly_design(ages_std, model$mu)
   Z_new <- .cnorm_poly_design(ages_std, model$sigma)
 
@@ -641,7 +586,12 @@ predictCoefficients2 <- function(model, ages, n = NULL) {
   if (!inherits(model, "cnormBetaBinomial2")) {
     stop("Wrong object. Please provide object from class 'cnormBetaBinomial2'.")
   }
-  ages_std <- (ages - attr(model$result, "age_mean")) / attr(model$result, "age_sd")
+  age_sd <- attr(model$result, "age_sd")
+  ages_std <- if (is.finite(age_sd) && age_sd > 0) {
+    (ages - attr(model$result, "age_mean")) / age_sd
+  } else {
+    rep(0, length(ages))
+  }
   X_new <- .cnorm_poly_design(ages_std, model$alpha_degree)
   Z_new <- .cnorm_poly_design(ages_std, model$beta_degree)
 
@@ -655,6 +605,7 @@ predictCoefficients2 <- function(model, ages, n = NULL) {
 
   data.frame(age = ages, a = alpha, b = beta, mu = mu, sigma = sqrt(v))
 }
+
 
 #' Compute Parameters of a Beta-Binomial Distribution (Method of Moments)
 #'
@@ -695,11 +646,18 @@ betaCoefficients <- function(x, n = NULL) {
 #'
 #' Generates norm tables for specific ages based on a fitted beta-binomial model.
 #'
-#' @param model Fitted model of class \code{"cnormBetaBinomial"} or \code{"cnormBetaBinomial2"}.
+#' @param model Fitted model of class \code{"cnormBetaBinomial"} or
+#'   \code{"cnormBetaBinomial2"} (also accepts reversed order \code{(ages, model)}).
 #' @param ages Numeric vector of age points.
-#' @param n Optional maximum score.
-#' @param m Optional output truncation bound (probabilities are still computed on 0:n).
-#' @param range Range of norm scores in standard deviations (default 3).
+#' @param n Optional maximum score (number of trials).
+#' @param m Optional output upper truncation bound (probabilities are still
+#'   computed on the full support \code{0:n}).
+#' @param start Optional minimum displayed raw score (default 0; probabilities
+#'   are still computed on \code{0:n}).
+#' @param end Optional alias for \code{m}.
+#' @param minRaw,maxRaw Optional aliases for \code{start} and \code{end}.
+#' @param range Range of norm scores in standard deviations (default 3;
+#'   \code{NULL} or \code{Inf} disables clipping).
 #' @param CI Confidence coefficient (0-1, default 0.9).
 #' @param reliability Optional reliability coefficient (0-1) for Kelley CIs.
 #' @return Named list of data frames (one per age).
@@ -708,16 +666,35 @@ normTable.betabinomial <- function(model,
                                    ages,
                                    n = NULL,
                                    m = NULL,
+                                   start = NULL,
+                                   end = NULL,
+                                   minRaw = NULL,
+                                   maxRaw = NULL,
                                    range = 3,
                                    CI = .9,
                                    reliability = NULL) {
+  if (is.numeric(model) && isBeta(ages)) {
+    tmp <- model; model <- ages; ages <- tmp
+  }
   if (!isBeta(model)) {
     stop("Wrong object. Please provide object from class 'cnormBetaBinomial' or 'cnormBetaBinomial2'.")
+  }
+  if (is.null(range)) range <- Inf
+  if (!is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
+    stop("'range' must be a single positive number (or Inf).")
   }
 
   ci_info <- .cnorm_ci_setup(CI = CI, reliability = reliability)
   if (is.null(n)) n <- attr(model$result, "max")
+
+  if (is.null(start) && !is.null(minRaw)) start <- minRaw
+  if (is.null(end)   && !is.null(maxRaw)) end   <- maxRaw
+  if (is.null(m)     && !is.null(end))    m     <- end
+
+  start <- if (is.null(start)) 0L else max(0L, as.integer(ceiling(start)))
   if (is.null(m) || m > n) m <- n
+  m <- as.integer(floor(m))
+  if (start > m) stop("'start' (", start, ") must be <= upper bound (", m, ").")
 
   predictions <- if (inherits(model, "cnormBetaBinomial")) {
     predictCoefficients(model, ages, n)
@@ -741,12 +718,13 @@ normTable.betabinomial <- function(model,
       Percentile = perc * 100, z = z, norm = norm
     )
     df <- .cnorm_add_ci(df, z, mScale, sdScale, ci_info)
-    result[[k]] <- df[df$x <= m, , drop = FALSE]
+    result[[k]] <- df[df$x >= start & df$x <= m, , drop = FALSE]
   }
 
-  names(result) <- ages
+  names(result) <- as.character(ages)
   result
 }
+
 
 #' Predict Norm Scores from Raw Scores (Beta-Binomial model)
 #'
@@ -769,8 +747,16 @@ predict.cnormBetaBinomial <- function(object, ...) {
   range <- parsed$range
   type  <- parsed$type
 
-  if (is.null(age) || is.null(score)) stop("Both 'age' and 'score' must be provided (or supply 'newdata').")
-  if (length(age) != length(score)) stop("The lengths of 'age' and 'score' must be the same.")
+  if (is.null(age) || is.null(score)) {
+    stop("Both 'age' and 'score' must be provided (or supply 'newdata').")
+  }
+  if (length(age) != length(score)) {
+    stop("The lengths of 'age' and 'score' must be the same.")
+  }
+  if (is.null(range)) range <- Inf
+  if (!is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
+    stop("'range' must be a single positive number (or Inf).")
+  }
 
   n <- attr(object$result, "max")
   descend <- isTRUE(attr(object$result, "descend"))
@@ -805,8 +791,18 @@ predict.cnormBetaBinomial <- function(object, ...) {
 
   mScale  <- attr(object$result, "scaleMean")
   sdScale <- attr(object$result, "scaleSD")
-  if (!is.na(mScale) && !is.na(sdScale)) mScale + sdScale * z_scores else stats::pnorm(z_scores) * 100
+  if (!is.null(mScale) && !is.na(mScale) && !is.null(sdScale) && !is.na(sdScale)) {
+    mScale + sdScale * z_scores
+  } else {
+    percentiles * 100
+  }
 }
+
+#' @rdname predict.cnormBetaBinomial
+#' @export
+#' @family predict
+predict.cnormBetaBinomial2 <- predict.cnormBetaBinomial
+
 
 #' @rdname predict.cnormBetaBinomial
 #' @export
@@ -903,12 +899,15 @@ diagnostics.betabinomial <- function(model, age = NULL, score = NULL, weights = 
   n_obs    <- attr(model$result, "N")
   convergence <- opt_results$convergence == 0
 
-  max_gradient <- NA_real_
-  if (is.numeric(opt_results$gradient) && length(opt_results$gradient) > 0L) {
-    max_gradient <- max(abs(opt_results$gradient), na.rm = TRUE)
+  max_gradient <- attr(model$result, "max_abs_gradient")
+  if (is.null(max_gradient)) {
+    max_gradient <- if (is.numeric(opt_results$gradient) && length(opt_results$gradient) > 0L) {
+      max(abs(opt_results$gradient), na.rm = TRUE)
+    } else {
+      NA_real_
+    }
   }
 
-  # Use back-transformed SEs stored on the model (fallback to Hessian for legacy objects)
   se <- model$se
   if (is.null(se) || length(se) != n_params) {
     se <- tryCatch({
@@ -924,35 +923,40 @@ diagnostics.betabinomial <- function(model, age = NULL, score = NULL, weights = 
   AIC <- 2 * n_params - 2 * log_likelihood
   BIC <- log(n_obs) * n_params - 2 * log_likelihood
 
-  R2 <- NA_real_; rmse <- NA_real_; bias <- NA_real_
+  R2 <- NA_real_; rmse <- NA_real_; bias <- NA_real_; note <- NULL
   if (!is.null(age) && !is.null(score)) {
     mf   <- .cnorm_manifest_fit(model, age, score, weights)
     R2   <- mf$R2; rmse <- mf$rmse; bias <- mf$bias
+  } else {
+    note <- "No age and raw scores provided. Cannot calculate R2, RMSE, and bias."
   }
 
   list(
-    type            = type,
-    converged       = convergence,
-    n_evaluations   = opt_results$counts["function"],
-    n_gradient      = opt_results$counts["gradient"],
-    final_value     = opt_results$value,
-    message         = opt_results$message,
-    AIC             = AIC,
-    BIC             = BIC,
-    log_likelihood  = log_likelihood,
-    max_gradient    = max_gradient,
-    hessian_cond    = attr(model$result, "hessian_cond") %||% NA_real_,
-    n_params        = n_params,
-    n_obs           = n_obs,
-    param_estimates = stats::setNames(estimates, param_names),
-    param_se        = stats::setNames(se, param_names),
-    z_values        = stats::setNames(z_values, param_names),
-    p_values        = stats::setNames(p_values, param_names),
-    R2              = R2,
-    rmse            = rmse,
-    bias            = bias
+    type             = type,
+    converged        = convergence,
+    n_evaluations    = opt_results$counts["function"],
+    n_gradient       = opt_results$counts["gradient"],
+    final_value      = opt_results$value,
+    message          = opt_results$message,
+    note             = note,
+    AIC              = AIC,
+    BIC              = BIC,
+    log_likelihood   = log_likelihood,
+    max_gradient     = max_gradient,
+    max_abs_gradient = max_gradient,
+    hessian_cond     = attr(model$result, "hessian_cond") %||% NA_real_,
+    n_params         = n_params,
+    n_obs            = n_obs,
+    param_estimates  = stats::setNames(estimates, param_names),
+    param_se         = stats::setNames(se, param_names),
+    z_values         = stats::setNames(z_values, param_names),
+    p_values         = stats::setNames(p_values, param_names),
+    R2               = R2,
+    rmse             = rmse,
+    bias             = bias
   )
 }
+
 
 #' Summarize a Beta-Binomial Continuous Norming Model
 #'
@@ -1051,9 +1055,15 @@ autoselect.betabinomial <- function(age,
                                     plot      = TRUE,
                                     verbose   = TRUE,
                                     descend   = FALSE) {
-  if (length(age) != length(score)) stop("Length of 'age' and 'score' must be the same.")
-  if (!is.null(weights) && length(weights) != length(age))
-    stop("Length of 'weights' must match length of 'age' and 'score'.")
+  if (!is.numeric(age) || !is.numeric(score))
+    stop("'age' and 'score' must be numeric vectors.")
+  if (length(age) != length(score))
+    stop("Length of 'age' and 'score' must be the same.")
+  if (!is.null(weights) && (!is.numeric(weights) || length(weights) != length(age)))
+    stop("'weights' must be a numeric vector with the same length as 'age' and 'score'.")
+  if (!all(is.finite(c(min_alpha, max_alpha, min_beta, max_beta))) ||
+      any(c(min_alpha, max_alpha, min_beta, max_beta) != round(c(min_alpha, max_alpha, min_beta, max_beta))))
+    stop("The degree limits must be finite integers.")
   if (max_alpha < min_alpha) stop("'max_alpha' must be >= 'min_alpha'.")
   if (max_beta  < min_beta)  stop("'max_beta' must be >= 'min_beta'.")
   if (min_alpha < 1 || min_beta < 1) stop("Minimum degrees must be >= 1.")
@@ -1066,6 +1076,12 @@ autoselect.betabinomial <- function(age,
 
   grid <- expand.grid(alpha = min_alpha:max_alpha, beta = min_beta:max_beta, KEEP.OUT.ATTRS = FALSE)
   pairs <- lapply(seq_len(nrow(grid)), function(i) c(grid$alpha[i], grid$beta[i]))
+
+  if (verbose) {
+    cat(sprintf("Search grid: %d candidate models (alpha %d:%d, beta %d:%d, mode %d).\n",
+                length(pairs), min_alpha, max_alpha, min_beta, max_beta, mode))
+    utils::flush.console()
+  }
 
   fit_worker <- function(p) {
     cnorm_fn <- if (exists("cnorm.betabinomial", mode = "function")) get("cnorm.betabinomial", mode = "function")
@@ -1086,20 +1102,28 @@ autoselect.betabinomial <- function(age,
            BIC = if (is.finite(d$BIC)) d$BIC else Inf,
            AIC = d$AIC, logLik = d$log_likelihood,
            converged = isTRUE(d$converged),
+           at_bound  = isTRUE(m$at_bound),
            status = if (!is.finite(d$BIC)) "error"
            else if (!isTRUE(d$converged)) "not_converged" else "ok",
            message = NA_character_)
     }, error = function(e) {
       list(alpha = p[1L], beta = p[2L], model = NULL,
            BIC = Inf, AIC = NA_real_, logLik = NA_real_,
-           converged = FALSE, status = "error", message = conditionMessage(e))
+           converged = FALSE, at_bound = NA, status = "error",
+           message = conditionMessage(e))
     })
   }
 
   report_fn <- function(r) {
     if (!verbose) return(invisible(NULL))
-    tag <- switch(r$status, ok = "", not_converged = "  (not strictly converged)",
-                  error = paste0("  [error: ", r$message, "]"))
+    tag <- if (r$status == "error") {
+      paste0("  [error: ", r$message, "]")
+    } else {
+      paste0(
+        if (r$status == "not_converged") "  (not strictly converged)" else "",
+        if (isTRUE(r$at_bound)) "  (parameter at boundary)" else ""
+      )
+    }
     cat(sprintf("  alpha = %d, beta = %d : BIC = %s%s\n",
                 r$alpha, r$beta, formatC(r$BIC, digits = 3, format = "f"), tag))
     utils::flush.console()
@@ -1117,16 +1141,35 @@ autoselect.betabinomial <- function(age,
     verbose     = verbose
   )
 
-  bics <- vapply(results, `[[`, numeric(1), "BIC")
+  bics     <- vapply(results, `[[`, numeric(1), "BIC")
+  status   <- vapply(results, `[[`, character(1), "status")
+  at_bound <- vapply(results, function(r) isTRUE(r$at_bound), logical(1))
+
   if (all(!is.finite(bics))) {
     stop("Selection failed: no model produced a finite BIC. ",
          "Inspect $selection$evaluated for per-fit messages.")
   }
-  current <- results[[which.min(bics)]]
+
+  clean <- which(status == "ok" & !at_bound & is.finite(bics))
+  if (length(clean) > 0L) {
+    pool <- clean
+  } else {
+    conv_pool <- which(status == "ok" & is.finite(bics))
+    if (length(conv_pool) > 0L) {
+      pool <- conv_pool
+      warning("No candidate model converged cleanly with linear predictors inside admissible bounds. ",
+              "The best converged candidate was selected; inspect $selection$evaluated and consider lower degrees.")
+    } else {
+      pool <- which(status != "error" & is.finite(bics))
+      warning("No candidate model converged strictly. ",
+              "The best remaining candidate was selected; inspect $selection$evaluated and consider lower degrees.")
+    }
+  }
+  current <- results[[pool[which.min(bics[pool])]]]
 
   evaluated <- do.call(rbind, lapply(results, function(r) {
     data.frame(alpha = r$alpha, beta = r$beta, BIC = r$BIC, AIC = r$AIC,
-               logLik = r$logLik, converged = r$converged,
+               logLik = r$logLik, converged = r$converged, at_bound = r$at_bound,
                status = r$status, message = r$message, stringsAsFactors = FALSE)
   }))
   evaluated <- evaluated[order(evaluated$BIC), , drop = FALSE]

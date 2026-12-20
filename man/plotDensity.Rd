@@ -14,33 +14,45 @@ plotDensity(
 )
 }
 \arguments{
-\item{model}{The model from the bestModel function, a cnorm object, a cnormBetaBinomial, a cnormBetaBinomial2,
-a cnormCMP, or a cnormShash object.}
+\item{model}{The model from \code{\link{bestModel}}, a \code{cnorm} object,
+or a parametric model object (\code{cnormBetaBinomial},
+\code{cnormBetaBinomial2}, \code{cnormNormal}, \code{cnormCMP}, or
+\code{cnormShash}).}
 
-\item{minRaw}{Lower bound of the raw score. If NULL, it's automatically determined based on the model type.}
+\item{minRaw}{Lower bound of the raw score. If \code{NULL}, automatically
+determined from the model.}
 
-\item{maxRaw}{Upper bound of the raw score. If NULL, it's automatically determined based on the model type.}
+\item{maxRaw}{Upper bound of the raw score. If \code{NULL}, automatically
+determined from the model.}
 
-\item{minNorm}{Lower bound of the norm score. If NULL, it's automatically determined based on the model type.}
+\item{minNorm}{Lower bound of the norm score (z-scale for parametric models;
+model norm scale for Taylor models). If \code{NULL}, automatically determined.}
 
-\item{maxNorm}{Upper bound of the norm score. If NULL, it's automatically determined based on the model type.}
+\item{maxNorm}{Upper bound of the norm score (z-scale for parametric models;
+model norm scale for Taylor models). If \code{NULL}, automatically determined.}
 
-\item{group}{Numeric vector specifying the age groups to plot. If NULL, groups are automatically selected.}
+\item{group}{Numeric vector specifying the age groups to plot. If \code{NULL},
+four groups spanning the modeled age range are selected automatically.}
 }
 \value{
-A ggplot object representing the density functions.
+A \code{ggplot} object representing the density or probability mass
+  functions.
 }
 \description{
-This function plots density curves based on the regression model against the raw scores.
-It supports traditional continuous norming models, beta-binomial models, Conway-Maxwell-Poisson (CMP)
-models, and SHASH models.
+This function plots density curves (or probability mass functions for discrete
+models) based on the regression model against the raw scores. It supports
+distribution-free Taylor polynomial models (\code{cnorm}) as well as
+beta-binomial, Normal (Gaussian), Conway-Maxwell-Poisson (CMP / Poisson),
+and SHASH models.
 }
 \details{
-The function generates density curves (or PMFs for discrete models) for specified age groups,
-allowing for easy comparison of score distributions across different ages.
+The function generates density curves (or PMFs for discrete models) for
+specified age groups, allowing visual inspection of how the raw score
+distribution shifts and changes shape across age.
 
-For beta-binomial and CMP models, the display reflects the probability mass function, while for
-continuous models (Taylor and SHASH), it displays the probability density function.
+For beta-binomial and CMP / Poisson models, the y-axis displays the
+probability mass function; for continuous models (Taylor, Normal, and SHASH),
+it displays the probability density function.
 }
 \seealso{
 Other plot:

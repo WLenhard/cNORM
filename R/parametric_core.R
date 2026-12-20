@@ -266,7 +266,9 @@
 .cnorm_add_ci <- function(df, z, mScale, sdScale, ci_info) {
   if (!isTRUE(ci_info$enabled)) return(df)
   z_pred <- ci_info$reliability * z
-  if (!is.na(mScale) && !is.na(sdScale)) {
+  has_scale <- !is.null(mScale) && !is.na(mScale) &&
+    !is.null(sdScale) && !is.na(sdScale)
+  if (has_scale) {
     df$lowerCI <- (z_pred - ci_info$se) * sdScale + mScale
     df$upperCI <- (z_pred + ci_info$se) * sdScale + mScale
   } else {
@@ -305,22 +307,36 @@
   if (length(age) != length(score)) {
     stop("The lengths of 'age' and 'score' must be the same.", call. = FALSE)
   }
+  if (!is.null(weights)) {
+    if (!is.numeric(weights) || length(weights) != length(age)) {
+      stop("Length of 'weights' must match length of 'age' and 'score'.", call. = FALSE)
+    }
+  }
+
   keep <- is.finite(age) & is.finite(score)
-  if (!is.null(weights)) keep <- keep & is.finite(weights)
+  if (!is.null(weights)) {
+    keep <- keep & is.finite(weights) & (weights > 0)
+  }
   age   <- age[keep]
   score <- score[keep]
   if (!is.null(weights)) weights <- weights[keep]
 
+  if (length(age) < 2L) {
+    return(list(R2 = NA_real_, rmse = NA_real_, bias = NA_real_))
+  }
+
   mScale  <- attr(object$result, "scaleMean")
   sdScale <- attr(object$result, "scaleSD")
-  scale_arg <- if (!is.null(mScale) && !is.na(mScale) && !is.null(sdScale) && !is.na(sdScale)) {
-    c(mScale, sdScale)
-  } else {
-    "percentile"
-  }
+  is_perc_scale <- is.null(mScale) || is.na(mScale) ||
+    is.null(sdScale) || is.na(sdScale)
+  scale_arg <- if (is_perc_scale) "percentile" else c(mScale, sdScale)
   descend <- isTRUE(attr(object$result, "descend"))
 
-  if (length(age) / length(unique(age)) > 50 && min(table(age)) > 30) {
+  n_unique_age <- length(unique(age))
+  use_group <- n_unique_age == 1L ||
+    (length(age) / n_unique_age > 50 && min(table(age)) > 30)
+
+  if (use_group) {
     dat <- data.frame(group = age, raw = score)
     dat <- rankByGroup(
       data    = dat,
@@ -335,7 +351,7 @@
   } else {
     dat <- data.frame(age = age, raw = score)
     dat$groups <- getGroups(age)
-    width <- (max(age) - min(age)) / length(unique(dat$groups))
+    width <- diff(range(age)) / length(unique(dat$groups))
     dat <- rankBySlidingWindow(
       data    = dat,
       age     = "age",
@@ -357,6 +373,7 @@
   )
 }
 
+
 #' Shared ggplot2 percentile plot builder for all parametric models
 #'
 #' @param model Fitted parametric model object.
@@ -377,7 +394,32 @@
                                    y_limits = NULL) {
   nms <- names(args)
   if (is.null(nms)) nms <- rep("", length(args))
-  pos <- args[!nzchar(nms)]
+  pos_idx <- which(!nzchar(nms))
+
+  # Support cnorm-style string plot-type selector: plot(m, "norm" | "curves" | "density" | "percentiles")
+  if (length(pos_idx) >= 1L && is.character(args[[pos_idx[1L]]]) &&
+      length(args[[pos_idx[1L]]]) == 1L) {
+    ptype <- tolower(trimws(args[[pos_idx[1L]]]))
+    rest  <- args[-pos_idx[1L]]
+    if (ptype == "norm") {
+      return(do.call(plotNorm, c(list(model = model), rest)))
+    } else if (ptype == "curves") {
+      return(do.call(plotNormCurves, c(list(model = model), rest)))
+    } else if (ptype == "density") {
+      return(do.call(plotDensity, c(list(model = model), rest)))
+    } else if (ptype == "percentiles") {
+      args <- rest
+      nms  <- names(args)
+      if (is.null(nms)) nms <- rep("", length(args))
+      pos_idx <- which(!nzchar(nms))
+    } else {
+      stop("Unknown plot type '", ptype, "' for parametric models. ",
+           "Supported types are: 'percentiles', 'norm', 'curves', and 'density'.",
+           call. = FALSE)
+    }
+  }
+
+  pos <- args[pos_idx]
 
   age         <- if ("age"         %in% nms) args$age         else if (length(pos) >= 1L) pos[[1L]] else NULL
   score       <- if ("score"       %in% nms) args$score       else if (length(pos) >= 2L) pos[[2L]] else NULL
@@ -406,16 +448,21 @@
   data <- data.frame(age = age, score = score)
   data$w <- if (is.null(weights)) rep(1, nrow(data)) else weights
 
-  keep <- is.finite(data$age) & is.finite(data$score) & is.finite(data$w)
+  keep <- is.finite(data$age) & is.finite(data$score) &
+    is.finite(data$w) & (data$w > 0)
   if (!all(keep)) {
-    message("Vector(s) contained non-finite values (NA, NaN, Inf). ",
-            "These cases will be removed for plotting.")
+    message("Vector(s) contained non-finite or non-positive weight values. ",
+            "These cases will be excluded from plotting.")
     data <- data[keep, , drop = FALSE]
+  }
+  if (nrow(data) == 0L) {
+    stop("No valid observations with positive weights remain for plotting.", call. = FALSE)
   }
   age <- data$age
 
   descend <- isTRUE(attr(model$result, "descend"))
   q_probs <- if (descend) 1 - percentiles else percentiles
+  NAMES   <- paste0("PR", percentiles * 100)
 
   n_points  <- 100L
   age_range <- range(age)
@@ -425,52 +472,60 @@
   if (is.null(dim(q_mat))) {
     q_mat <- matrix(q_mat, nrow = n_points, ncol = length(percentiles))
   }
-  p_cols <- paste0("P", percentiles * 100)
-  colnames(q_mat) <- p_cols
-  plot_data <- data.frame(age = pred_ages, as.data.frame(q_mat), check.names = FALSE)
+
+  plot_data_long <- data.frame(
+    age        = rep(pred_ages, times = length(percentiles)),
+    value      = as.vector(q_mat),
+    percentile = factor(rep(NAMES, each = n_points), levels = NAMES)
+  )
 
   data$group <- .cnorm_age_groups(age)
-  NAMES <- paste0("PR", percentiles * 100)
-  manifest_data <- as.data.frame(do.call("rbind", lapply(split(data, data$group), function(df) {
-    c(age = mean(df$age),
+  manifest_mat <- do.call("rbind", lapply(split(data, data$group), function(df) {
+    c(age = stats::weighted.mean(df$age, w = df$w),
       weighted.quantile(df$score, probs = q_probs, weights = df$w))
-  })))
-  colnames(manifest_data) <- c("age", NAMES)
+  }))
+  n_grp <- nrow(manifest_mat)
+  manifest_data_long <- data.frame(
+    age        = rep(manifest_mat[, 1L], times = length(percentiles)),
+    value      = as.vector(manifest_mat[, -1L, drop = FALSE]),
+    percentile = factor(rep(NAMES, each = n_grp), levels = NAMES)
+  )
 
   p <- ggplot()
   if (isTRUE(points)) {
     p <- p + geom_point(
-      data = data,
+      data  = data,
       aes(x = .data$age, y = .data$score),
       alpha = 0.2,
-      size = 0.6
+      size  = 0.6
     )
   }
 
-  for (i in seq_along(percentiles)) {
-    if (isTRUE(discrete)) {
-      p <- p + geom_step(
-        data = plot_data,
-        aes(x = .data$age, y = .data[[p_cols[i]]], color = !!NAMES[i]),
-        direction = "mid",
-        linewidth = 0.6
-      )
-    } else {
-      p <- p + geom_line(
-        data = plot_data,
-        aes(x = .data$age, y = .data[[p_cols[i]]], color = !!NAMES[i]),
-        linewidth = 0.6
-      )
-    }
-    p <- p + geom_point(
-      data = manifest_data,
-      aes(x = .data$age, y = .data[[NAMES[i]]], color = !!NAMES[i]),
-      size = 2,
-      shape = 18
+  if (isTRUE(discrete)) {
+    p <- p + geom_step(
+      data      = plot_data_long,
+      aes(x = .data$age, y = .data$value, color = .data$percentile),
+      direction = "mid",
+      linewidth = 0.6,
+      na.rm     = TRUE
+    )
+  } else {
+    p <- p + geom_line(
+      data      = plot_data_long,
+      aes(x = .data$age, y = .data$value, color = .data$percentile),
+      linewidth = 0.6,
+      na.rm     = TRUE
     )
   }
 
   p <- p +
+    geom_point(
+      data  = manifest_data_long,
+      aes(x = .data$age, y = .data$value, color = .data$percentile),
+      size  = 2,
+      shape = 18,
+      na.rm = TRUE
+    ) +
     theme_minimal() +
     labs(
       title = title,
@@ -506,7 +561,6 @@
   }
   p
 }
-
 
 # ---------------------------------------------------------------------------
 # Shared parallel / sequential grid-search runner for autoselect.*()

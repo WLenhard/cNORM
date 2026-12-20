@@ -12,11 +12,14 @@ normTable.shash(
   step = 1,
   CI = 0.9,
   reliability = NULL,
-  range = 3
+  range = 3,
+  minRaw = NULL,
+  maxRaw = NULL
 )
 }
 \arguments{
-\item{model}{Fitted model object of class \code{"cnormShash"}.}
+\item{model}{Fitted model object of class \code{"cnormShash"} (also accepts
+reversed order \code{(ages, model)}).}
 
 \item{ages}{Numeric vector of age points.}
 
@@ -30,7 +33,10 @@ normTable.shash(
 
 \item{reliability}{Optional reliability coefficient (0-1) for Kelley CIs.}
 
-\item{range}{Maximum absolute z score in the norm table (default 3).}
+\item{range}{Maximum absolute z score in the norm table (default 3;
+\code{NULL} or \code{Inf} disables clipping).}
+
+\item{minRaw, maxRaw}{Optional aliases for \code{start} and \code{end}.}
 }
 \value{
 Named list of data frames (one per age).

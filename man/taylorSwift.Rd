@@ -48,9 +48,9 @@ window ranking (otherwise age is discretized automatically).}
 name inside \code{data} when using \code{formula}) for post-stratification.}
 
 \item{scale}{Type of norm scale, either \code{"T"} (default), \code{"IQ"},
-\code{"z"}, or \code{"percentile"} (= no transformation, \code{family = "poly"} /
-\code{"betabinomial"}); a numeric vector of length 2 specifying mean and SD can
-also be provided, e.g., \code{c(10, 3)} for Wechsler scale index points.}
+\code{"z"}, or \code{"percentile"}; a numeric vector of length 2 specifying
+mean and SD can also be provided, e.g., \code{c(10, 3)} for Wechsler scale
+index points.}
 
 \item{method}{Ranking method in case of ties (\code{family = "poly"} only);
 integer from 1 (Blom 1958) through 7 (Yu & Huang 2001). Default is 4 (Rankit).}

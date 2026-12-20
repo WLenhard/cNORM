@@ -659,7 +659,7 @@ rankBySlidingWindow <- function(data = NULL,
 
   a_vec <- d[[age]]
   r_vec <- d[[raw]]
-  w_vec <- if (has_weights) d[["weights"]] else NULL
+  w_vec <- if (has_weights) as.numeric(d[[weights]]) else NULL
 
   # descend handled once, outside the loop
   r_vec_eval <- if (descend) -r_vec else r_vec
@@ -810,11 +810,12 @@ clipPercentile <- function(p) {
 #' @keywords internal
 #' @noRd
 applyNormScale <- function(percentile, scale) {
-  if (is.numeric(scale) && length(scale) == 2) {
-    return(list(normValue = qnorm(percentile, scale[1], scale[2]),
-                M = scale[1], SD = scale[2]))
+  if (is.numeric(scale) && length(scale) == 2L &&
+      all(is.finite(scale)) && scale[2L] > 0) {
+    return(list(normValue = qnorm(percentile, scale[1L], scale[2L]),
+                M = scale[1L], SD = scale[2L]))
   }
-  if (is.character(scale) && length(scale) == 1) {
+  if (is.character(scale) && length(scale) == 1L) {
     if (scale == "T")          return(list(normValue = qnorm(percentile, 50, 10),  M = 50,  SD = 10))
     if (scale == "IQ")         return(list(normValue = qnorm(percentile, 100, 15), M = 100, SD = 15))
     if (scale == "z")          return(list(normValue = qnorm(percentile, 0, 1),    M = 0,   SD = 1))

@@ -528,14 +528,20 @@ print.cnormShash <- function(x, ...) {
 #'
 #' Selects polynomial degrees for \eqn{\mu}, \eqn{\sigma}, \eqn{\epsilon}, and
 #' \eqn{\delta} in \code{\link{cnorm.shash}} by minimizing BIC over the grid.
-#' A degree of \code{0} for \eqn{\delta} fits a fixed-\code{delta} model
-#' (\code{delta_degree = NULL}).
+#' Matching \code{\link{autoselect.cmp}}, a degree of \code{-1} for \eqn{\delta}
+#' fits a fixed-\code{delta} model (\code{delta_degree = NULL}), while \code{0}
+#' estimates a constant \eqn{\delta} across age (\code{delta_degree = 0}).
 #'
 #' @param age,score Numeric vectors of predictor and response values.
 #' @param weights Optional numeric vector of observation weights.
-#' @param max_mu,max_sigma,max_epsilon,max_delta Maximum polynomial degrees (defaults: 4, 3, 3, 1).
-#' @param min_mu,min_sigma,min_epsilon,min_delta Minimum polynomial degrees (defaults: 1, 1, 1, 0).
-#' @param delta Fixed \eqn{\delta} value when \code{delta_degree = 0} (default 1).
+#' @param max_mu,max_sigma,max_epsilon,max_delta Maximum polynomial degrees
+#'   (defaults: 4, 3, 3, 1).
+#' @param min_mu,min_sigma,min_epsilon Minimum polynomial degrees
+#'   (defaults: 1, 1, 1; \code{min_sigma} and \code{min_epsilon} may be \code{0}).
+#' @param min_delta Minimum degree for \eqn{\log(\delta)} (\code{-1} = fixed
+#'   \code{delta}, \code{0} = constant estimated \code{delta}; default \code{-1}).
+#' @param delta Fixed \eqn{\delta} value when \code{delta} degree is \code{-1}
+#'   (default 1).
 #' @param control Optional control list passed to \code{\link[stats]{optim}}.
 #' @param scale Norm scale (default \code{"T"}).
 #' @param parallel Logical; attempt parallel execution (default \code{TRUE}).
@@ -544,7 +550,8 @@ print.cnormShash <- function(x, ...) {
 #' @param verbose Logical; print progress (default \code{TRUE}).
 #' @param descend Logical; descending raw-score scale (default \code{FALSE}).
 #' @return Selected \code{cnormShash} model with \code{$selection} metadata.
-#' @seealso \code{\link{cnorm.shash}}, \code{\link{autoselect.betabinomial}}
+#' @seealso \code{\link{cnorm.shash}}, \code{\link{autoselect.betabinomial}},
+#'   \code{\link{autoselect.cmp}}
 #' @export
 autoselect.shash <- function(age,
                              score,
@@ -556,7 +563,7 @@ autoselect.shash <- function(age,
                              min_mu       = 1,
                              min_sigma    = 1,
                              min_epsilon  = 1,
-                             min_delta    = 0,
+                             min_delta    = -1,
                              delta        = 1,
                              control      = NULL,
                              scale        = "T",
@@ -565,17 +572,26 @@ autoselect.shash <- function(age,
                              plot         = TRUE,
                              verbose      = TRUE,
                              descend      = FALSE) {
-  if (length(age) != length(score)) stop("Length of 'age' and 'score' must be the same.")
-  if (!is.null(weights) && length(weights) != length(age))
-    stop("Length of 'weights' must match length of 'age' and 'score'.")
+  if (!is.numeric(age) || !is.numeric(score))
+    stop("'age' and 'score' must be numeric vectors.")
+  if (length(age) != length(score))
+    stop("Length of 'age' and 'score' must be the same.")
+  if (!is.null(weights) && (!is.numeric(weights) || length(weights) != length(age)))
+    stop("'weights' must be a numeric vector with the same length as 'age' and 'score'.")
+  degs <- c(min_mu, max_mu, min_sigma, max_sigma, min_epsilon, max_epsilon, min_delta, max_delta)
+  if (!all(is.finite(degs)) || any(degs != round(degs)))
+    stop("The degree limits must be finite integers.")
   if (max_mu      < min_mu)      stop("'max_mu' must be >= 'min_mu'.")
   if (max_sigma   < min_sigma)   stop("'max_sigma' must be >= 'min_sigma'.")
   if (max_epsilon < min_epsilon) stop("'max_epsilon' must be >= 'min_epsilon'.")
   if (max_delta   < min_delta)   stop("'max_delta' must be >= 'min_delta'.")
-  if (min_mu < 1 || min_sigma < 1 || min_epsilon < 1)
-    stop("Minimum degrees for mu, sigma, epsilon must be >= 1.")
-  if (min_delta < 0) stop("'min_delta' must be >= 0 (0 means fixed delta).")
-  if (delta <= 0)    stop("'delta' must be > 0.")
+  if (min_mu < 1) stop("Minimum degree for mu must be >= 1.")
+  if (min_sigma < 0 || min_epsilon < 0)
+    stop("Minimum degrees for sigma and epsilon must be >= 0.")
+  if (min_delta < -1)
+    stop("'min_delta' must be >= -1 (-1 means fixed delta, 0 means constant estimated delta).")
+  if (!is.numeric(delta) || length(delta) != 1L || !is.finite(delta) || delta <= 0)
+    stop("'delta' must be > 0.")
 
   grid <- expand.grid(
     mu = min_mu:max_mu, sigma = min_sigma:max_sigma,
@@ -595,7 +611,7 @@ autoselect.shash <- function(age,
     utils::flush.console()
   }
 
-  fmt_delta <- function(d) if (d == 0L) "fixed" else as.character(d)
+  fmt_delta <- function(d) if (d < 0L) "fixed" else as.character(d)
 
   fit_worker <- function(p) {
     cnorm_fn <- if (exists("cnorm.shash", mode = "function")) get("cnorm.shash", mode = "function")
@@ -603,7 +619,7 @@ autoselect.shash <- function(age,
     diag_fn  <- if (exists("diagnostics.shash", mode = "function")) get("diagnostics.shash", mode = "function")
     else get("diagnostics.shash", envir = asNamespace("cNORM"))
 
-    dd <- if (p[4L] == 0L) NULL else p[4L]
+    dd <- if (p[4L] < 0L) NULL else p[4L]
     tryCatch({
       m <- suppressMessages(suppressWarnings(
         cnorm_fn(
@@ -619,20 +635,28 @@ autoselect.shash <- function(age,
            BIC = if (is.finite(d$BIC)) d$BIC else Inf,
            AIC = d$AIC, logLik = d$log_likelihood,
            converged = isTRUE(d$converged),
+           at_bound  = isTRUE(m$at_bound),
            status = if (!is.finite(d$BIC)) "error"
            else if (!isTRUE(d$converged)) "not_converged" else "ok",
            message = NA_character_)
     }, error = function(e) {
       list(mu = p[1L], sigma = p[2L], epsilon = p[3L], delta = p[4L],
            model = NULL, BIC = Inf, AIC = NA_real_, logLik = NA_real_,
-           converged = FALSE, status = "error", message = conditionMessage(e))
+           converged = FALSE, at_bound = NA, status = "error",
+           message = conditionMessage(e))
     })
   }
 
   report_fn <- function(r) {
     if (!verbose) return(invisible(NULL))
-    tag <- switch(r$status, ok = "", not_converged = "  (not strictly converged)",
-                  error = paste0("  [error: ", r$message, "]"))
+    tag <- if (r$status == "error") {
+      paste0("  [error: ", r$message, "]")
+    } else {
+      paste0(
+        if (r$status == "not_converged") "  (not strictly converged)" else "",
+        if (isTRUE(r$at_bound)) "  (parameter at boundary)" else ""
+      )
+    }
     cat(sprintf("  mu=%d, sigma=%d, epsilon=%d, delta=%s : BIC = %s%s\n",
                 r$mu, r$sigma, r$epsilon, fmt_delta(r$delta),
                 formatC(r$BIC, digits = 3, format = "f"), tag))
@@ -651,16 +675,36 @@ autoselect.shash <- function(age,
     verbose     = verbose
   )
 
-  bics <- vapply(all_res, `[[`, numeric(1), "BIC")
+  bics     <- vapply(all_res, `[[`, numeric(1), "BIC")
+  status   <- vapply(all_res, `[[`, character(1), "status")
+  at_bound <- vapply(all_res, function(r) isTRUE(r$at_bound), logical(1))
+
   if (all(!is.finite(bics))) {
     stop("Selection failed: no model produced a finite BIC.")
   }
-  current <- all_res[[which.min(bics)]]
+
+  clean <- which(status == "ok" & !at_bound & is.finite(bics))
+  if (length(clean) > 0L) {
+    pool <- clean
+  } else {
+    conv_pool <- which(status == "ok" & is.finite(bics))
+    if (length(conv_pool) > 0L) {
+      pool <- conv_pool
+      warning("No candidate model converged cleanly with linear predictors inside admissible bounds. ",
+              "The best converged candidate was selected; inspect $selection$evaluated and consider lower degrees.")
+    } else {
+      pool <- which(status != "error" & is.finite(bics))
+      warning("No candidate model converged strictly. ",
+              "The best remaining candidate was selected; inspect $selection$evaluated and consider lower degrees.")
+    }
+  }
+  current <- all_res[[pool[which.min(bics[pool])]]]
 
   evaluated <- do.call(rbind, lapply(all_res, function(r) {
     data.frame(mu = r$mu, sigma = r$sigma, epsilon = r$epsilon, delta = r$delta,
                BIC = r$BIC, AIC = r$AIC, logLik = r$logLik,
-               converged = r$converged, status = r$status, message = r$message,
+               converged = r$converged, at_bound = r$at_bound,
+               status = r$status, message = r$message,
                stringsAsFactors = FALSE)
   }))
   evaluated <- evaluated[order(evaluated$BIC), , drop = FALSE]
@@ -679,7 +723,7 @@ autoselect.shash <- function(age,
       mu_degree      = current$mu,
       sigma_degree   = current$sigma,
       epsilon_degree = current$epsilon,
-      delta_degree   = if (current$delta == 0L) NULL else current$delta,
+      delta_degree   = if (current$delta < 0L) NULL else current$delta,
       delta          = delta,
       BIC            = current$BIC
     )
@@ -689,18 +733,22 @@ autoselect.shash <- function(age,
   final_model
 }
 
+
 #' Calculate Norm Tables for Sinh-Arcsinh Distribution
 #'
 #' Generates norm tables for specific ages based on a fitted \code{cnormShash} model.
 #'
-#' @param model Fitted model object of class \code{"cnormShash"}.
+#' @param model Fitted model object of class \code{"cnormShash"} (also accepts
+#'   reversed order \code{(ages, model)}).
 #' @param ages Numeric vector of age points.
 #' @param start Minimum raw score (defaults to observed minimum).
 #' @param end Maximum raw score (defaults to observed maximum).
 #' @param step Step size between consecutive raw scores (default 1).
 #' @param CI Confidence coefficient (0-1, default 0.9).
 #' @param reliability Optional reliability coefficient (0-1) for Kelley CIs.
-#' @param range Maximum absolute z score in the norm table (default 3).
+#' @param range Maximum absolute z score in the norm table (default 3;
+#'   \code{NULL} or \code{Inf} disables clipping).
+#' @param minRaw,maxRaw Optional aliases for \code{start} and \code{end}.
 #' @return Named list of data frames (one per age).
 #' @export
 normTable.shash <- function(model,
@@ -710,8 +758,19 @@ normTable.shash <- function(model,
                             step = 1,
                             CI = .9,
                             reliability = NULL,
-                            range = 3) {
+                            range = 3,
+                            minRaw = NULL,
+                            maxRaw = NULL) {
+  if (is.numeric(model) && isSHASH(ages)) {
+    tmp <- model; model <- ages; ages <- tmp
+  }
   if (!isSHASH(model)) stop("Wrong object. Please provide object from class 'cnormShash'.")
+  if (is.null(range)) range <- Inf
+  if (!is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
+    stop("'range' must be a single positive number (or Inf).")
+  }
+  if (is.null(start) && !is.null(minRaw)) start <- minRaw
+  if (is.null(end)   && !is.null(maxRaw)) end   <- maxRaw
   if (is.null(start)) start <- attr(model$result, "min")
   if (is.null(end))   end   <- attr(model$result, "max")
   if (is.null(step))  step  <- 1
@@ -894,13 +953,6 @@ diagnostics.shash <- function(object, age = NULL, score = NULL, weights = NULL) 
     paste("Convergence code:", object$result$convergence)
   )
 
-  max_gradient <- NA_real_
-  if (!is.null(object$result$hessian)) {
-    max_gradient <- tryCatch(
-      max(abs(eigen(object$result$hessian, only.values = TRUE)$values), na.rm = TRUE),
-      error = function(e) NA_real_
-    )
-  }
   max_abs_gradient <- attr(object$result, "max_abs_gradient")
   if (is.null(max_abs_gradient) && is.numeric(object$result$gradient) && length(object$result$gradient) > 0L) {
     max_abs_gradient <- max(abs(object$result$gradient), na.rm = TRUE)
@@ -930,7 +982,7 @@ diagnostics.shash <- function(object, age = NULL, score = NULL, weights = NULL) 
     mu_p_values = mu_p_values, sigma_p_values = sigma_p_values,
     epsilon_p_values = epsilon_p_values, delta_p_values = delta_p_values,
     converged = converged, n_evaluations = n_evaluations,
-    max_gradient = max_gradient, max_abs_gradient = max_abs_gradient,
+    max_gradient = max_abs_gradient, max_abs_gradient = max_abs_gradient,
     hessian_cond = hessian_cond, message = message, note = note
   )
 }

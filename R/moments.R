@@ -2,10 +2,6 @@
 # moments.R - Model-Implied Distributional Moments for cNORM Models
 # ===========================================================================
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
 #' Gauss-Hermite nodes and weights (probabilist form)
 #'
 #' Computes nodes and weights via the Golub-Welsch algorithm, rescaled so
@@ -24,20 +20,6 @@
   e <- eigen(J, symmetric = TRUE)
   list(z = sqrt(2) * e$values,     # nodes on N(0,1) scale
        w = e$vectors[1, ]^2)       # weights, sum to 1
-}
-
-#' Evaluate polynomial via Horner's method
-#'
-#' @param x Numeric vector of evaluation points.
-#' @param coeff Coefficients in ascending order (c0, c1, ..., ck).
-#' @keywords internal
-#' @noRd
-.evalPoly <- function(x, coeff) {
-  y <- rep(coeff[length(coeff)], length(x))
-  if (length(coeff) > 1) {
-    for (j in (length(coeff) - 1):1) y <- y * x + coeff[j]
-  }
-  y
 }
 
 #' Central moments from a discrete/weighted representation
@@ -90,11 +72,6 @@
   invisible(age)
 }
 
-
-# ---------------------------------------------------------------------------
-# Generic
-# ---------------------------------------------------------------------------
-
 #' Model-Implied Distributional Moments at Specific Ages
 #'
 #' Computes the mean, standard deviation, variance, skewness and (excess)
@@ -125,6 +102,9 @@
 #'     the distribution is censored at \code{[minRaw, maxRaw]} to match the
 #'     empirical test score range, consistent with the other methods.
 #'     Uncensored theoretical moments can be computed with \code{censor = FALSE}.}
+#'   \item{Normal (\code{cnormNormal})}{Moments are obtained by Gauss-Hermite
+#'     quadrature of \eqn{\mu(\text{age}) + \sigma(\text{age}) Z}, censored at
+#'     \code{minRaw}/\code{maxRaw}.}
 #'   \item{SHASH (\code{cnormShash})}{Moments are obtained by Gauss-Hermite
 #'     quadrature of the quantile function \code{qshash} evaluated at the
 #'     age-specific distribution parameters, censored at
@@ -141,8 +121,8 @@
 #' the censored moments are the substantively meaningful ones.
 #'
 #' @param model A model object of class \code{cnorm},
-#'   \code{cnormBetaBinomial}, \code{cnormBetaBinomial2}, \code{cnormCMP},
-#'   or \code{cnormShash}.
+#'   \code{cnormBetaBinomial}, \code{cnormBetaBinomial2}, \code{cnormNormal},
+#'   \code{cnormCMP}, or \code{cnormShash}.
 #' @param age A numeric vector of ages (values of the explanatory variable)
 #'   at which to compute the moments.
 #' @param ... Additional parameters passed to the methods, e.g.
@@ -156,15 +136,15 @@
 #' @examples
 #' \dontrun{
 #' # Taylor polynomial model
-#' model <- cnorm(raw = elfe$raw, group = elfe$group)
+#' model <- cnorm(raw ~ group, data = elfe)
 #' predictMoments(model, age = c(2.25, 2.75, 3.25, 3.75, 4.25))
 #'
 #' # Beta-binomial model
-#' bb <- cnorm.betabinomial(age = ppvt$age, score = ppvt$raw, n = 228)
+#' bb <- cnorm(raw ~ age, data = ppvt, family = "betabinomial", n = 228)
 #' predictMoments(bb, age = seq(4, 16, by = 2))
 #'
 #' # Conway-Maxwell-Poisson model (speeded tests)
-#' cmp <- cnorm.cmp(age = speeded$age, score = speeded$raw)
+#' cmp <- cnorm(fluency ~ age, data = speed, family = "cmp")
 #' predictMoments(cmp, age = c(7, 8, 9, 10))
 #' }
 #'
@@ -187,9 +167,6 @@ predictMoments <- function(model, age, ...) {
 }
 
 
-# ---------------------------------------------------------------------------
-# Default method
-# ---------------------------------------------------------------------------
 
 #' @rdname predictMoments
 #' @export
@@ -197,42 +174,35 @@ predictMoments.default <- function(model, age, ...) {
   stop("predictMoments is not defined for objects of class '",
        paste(class(model), collapse = "', '"),
        "'. Supported classes: cnorm, cnormBetaBinomial, cnormBetaBinomial2, ",
-       "cnormCMP, cnormShash.", call. = FALSE)
+       "cnormNormal, cnormCMP, cnormShash.", call. = FALSE)
 }
 
 
-# ---------------------------------------------------------------------------
-# Taylor polynomial models
-# ---------------------------------------------------------------------------
-
 #' @rdname predictMoments
 #' @param nNodes Number of Gauss-Hermite quadrature nodes (default 100).
-#'   Only relevant for the Taylor and SHASH methods; ignored for
+#'   Only relevant for the Taylor, Normal, and SHASH methods; ignored for
 #'   discrete models (Beta-Binomial, CMP), which are computed exactly by summation.
 #' @export
 predictMoments.cnorm <- function(model, age, nNodes = 100, ...) {
   .checkAge(age)
-  m <- model$model                        # inner regression model
+  m <- model$model
 
   gh <- .gaussHermite(nNodes)
-  L  <- m$scaleM + m$scaleSD * gh$z       # nodes on the norm score scale
+  is_perc_scale <- is.null(m$scaleM) || is.na(m$scaleM) ||
+    is.null(m$scaleSD) || is.na(m$scaleSD)
+  L <- if (is_perc_scale) stats::pnorm(gh$z) else m$scaleM + m$scaleSD * gh$z
 
   momentsList <- lapply(age, function(a) {
     cf <- calcPolyInLBase2(raw = 0, age = a,
                            coeff = m$coefficients, k = m$k)
-    x  <- .evalPoly(L, cf)
-    x  <- pmin(pmax(x, m$minRaw), m$maxRaw)   # censoring
+    x  <- evalPolynomial(cf, L)
+    x  <- pmin(pmax(x, m$minRaw), m$maxRaw)
     .weightedMoments(x, gh$w)
   })
 
   .momentsDataFrame(age, momentsList,
                     method = "Taylor polynomial / Gauss-Hermite quadrature")
 }
-
-
-# ---------------------------------------------------------------------------
-# Beta-binomial models (exact, via pmf summation)
-# ---------------------------------------------------------------------------
 
 #' Retrieve age-specific alpha/beta parameters of a beta-binomial model
 #'
@@ -403,10 +373,6 @@ predictMoments.cnormCMP <- function(model, age, censor = TRUE,
   .momentsDataFrame(age, momentsList, method = method_label)
 }
 
-
-# ---------------------------------------------------------------------------
-# SHASH models
-# ---------------------------------------------------------------------------
 
 #' @keywords internal
 #' @noRd

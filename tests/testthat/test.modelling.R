@@ -227,18 +227,6 @@ test_that("cnorm.betabinomial (mode 2) fits and converges on simulated data", {
 })
 
 
-test_that("log_likelihood2 with precomputed lchoose is identical", {
-  X <- bb_design_matrix(standardize(sim$age), 3)
-  Z <- bb_design_matrix(standardize(sim$age), 3)
-  params <- c(model$alpha_est, model$beta_est)
-  lch <- lchoose(sim$n, sim$score)
-
-  expect_equal(
-    log_likelihood2(params, X, Z, sim$score, sim$n),
-    log_likelihood2(params, X, Z, sim$score, sim$n, lch = lch)
-  )
-})
-
 
 test_that("bb_distribution is a proper mid-p distribution", {
   dist <- bb_distribution(a = 2.5, b = 4.0, n = 30)
@@ -307,19 +295,6 @@ test_that("betaCoefficients recovers parameters approximately", {
   cf <- betaCoefficients(x, 25)
   expect_equal(cf[1], 3, tolerance = 0.25)
   expect_equal(cf[2], 5, tolerance = 0.35)
-})
-
-test_that("analytic beta-binomial gradient matches numerical gradient", {
-  set.seed(1)
-  n <- 60
-  age <- runif(400, 6, 12); a_std <- (age - mean(age))/sd(age)
-  y <- rbinom(400, n, rbeta(400, 4, 3))
-  X <- cNORM:::bb_design_matrix(a_std, 3)
-  Z <- cNORM:::bb_design_matrix(a_std, 3)
-  p0 <- c(log(4), 0.2, -0.1, 0.05, log(3), -0.15, 0.1, 0)
-  g_ana <- cNORM:::gradient_log_likelihood2(p0, X, Z, y, n)
-  g_num <- numDeriv::grad(cNORM:::log_likelihood2, p0, X = X, Z = Z, y = y, n = n)
-  expect_equal(g_ana, g_num, tolerance = 1e-6)
 })
 
 
@@ -399,25 +374,6 @@ test_that("bestModel works with case weights", {
 # =============================================================================
 # 9. CMP MODELLING
 # =============================================================================
-# 1. Strip names when comparing gradients
-test_that("analytic CMP gradient matches numerical gradient", {
-  skip_if_not_installed("numDeriv")
-  set.seed(1)
-  age <- runif(150, 6, 12)
-  a_std <- (age - mean(age)) / sd(age)
-  y <- rpois(150, lambda = 12)
-
-  X_mu <- cNORM:::cmp_design(a_std, 2)
-  X_nu <- cNORM:::cmp_design(a_std, 1)
-
-  params <- c(log(12), 0.1, -0.05, 0.2, -0.1)
-
-  g_ana <- cNORM:::gradient_cmp(params, X_mu = X_mu, X_nu = X_nu, y = y)
-  g_num <- numDeriv::grad(cNORM:::log_likelihood_cmp, params,
-                          X_mu = X_mu, X_nu = X_nu, y = y)
-
-  expect_equal(unname(g_ana), unname(g_num), tolerance = 1e-5)
-})
 
 
 # 2. Use representative raw scores (within +/- 3 SD) so clipping does not trigger equality

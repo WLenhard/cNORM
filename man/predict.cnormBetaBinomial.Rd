@@ -8,6 +8,8 @@
 \method{predict}{cnormBetaBinomial}(object, ...)
 
 \method{predict}{cnormBetaBinomial2}(object, ...)
+
+\method{predict}{cnormBetaBinomial2}(object, ...)
 }
 \arguments{
 \item{object}{Fitted model object of class \code{"cnormBetaBinomial"} or
@@ -27,7 +29,6 @@ Predict Norm Scores from Raw Scores (Beta-Binomial model)
 Other predict:
 \code{\link[=derivationTable]{derivationTable()}},
 \code{\link[=getNormCurve]{getNormCurve()}},
-\code{\link[=normTable.default]{normTable.default()}},
 \code{\link[=predict.cnorm]{predict.cnorm()}},
 \code{\link[=predict.cnormCMP]{predict.cnormCMP()}},
 \code{\link[=predict.cnormNormal]{predict.cnormNormal()}},

@@ -35,7 +35,6 @@ or zero arguments (in-sample predictions on \code{object$data}).
 Other predict:
 \code{\link[=derivationTable]{derivationTable()}},
 \code{\link[=getNormCurve]{getNormCurve()}},
-\code{\link[=normTable.default]{normTable.default()}},
 \code{\link[=predict.cnormBetaBinomial]{predict.cnormBetaBinomial()}},
 \code{\link[=predict.cnormCMP]{predict.cnormCMP()}},
 \code{\link[=predict.cnormNormal]{predict.cnormNormal()}},

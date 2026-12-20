@@ -50,7 +50,6 @@ specificNormValue <- predictNorm(raw = 21, A = 2.75, cnorm.elfe)
 Other predict:
 \code{\link[=derivationTable]{derivationTable()}},
 \code{\link[=getNormCurve]{getNormCurve()}},
-\code{\link[=normTable.default]{normTable.default()}},
 \code{\link[=predict.cnorm]{predict.cnorm()}},
 \code{\link[=predict.cnormBetaBinomial]{predict.cnormBetaBinomial()}},
 \code{\link[=predict.cnormCMP]{predict.cnormCMP()}},

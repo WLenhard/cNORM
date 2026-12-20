@@ -208,12 +208,12 @@ cnorm.cmp <- function(age,
   age_std  <- (age - age_mean) / age_sd
 
   # ---- Design matrices in an orthogonalized (QR) basis --------------------
-  X_mu <- cmp_design(age_std, mu_degree)
-  b_mu <- cmp_basis(X_mu)
+  X_mu <- .cnorm_poly_design(age_std, mu_degree)
+  b_mu <- .cnorm_qr_basis(X_mu)
   Z_mu <- b_mu$Z
   if (!is.null(nu_degree)) {
-    X_nu <- cmp_design(age_std, nu_degree)
-    b_nu <- cmp_basis(X_nu)
+    X_nu <- .cnorm_poly_design(age_std, nu_degree)
+    b_nu <- .cnorm_qr_basis(X_nu)
     Z_nu <- b_nu$Z
     use_varying_nu <- TRUE
   } else {
@@ -532,19 +532,6 @@ cmp_check_max_score <- function(max_score) {
   as.integer(max_score)
 }
 
-#' Polynomial design matrix (delegates to shared parametric core)
-#' @keywords internal
-#' @noRd
-cmp_design <- function(x, degree) {
-  .cnorm_poly_design(x, degree)
-}
-
-#' Orthogonalized QR basis (delegates to shared parametric core)
-#' @keywords internal
-#' @noRd
-cmp_basis <- function(X) {
-  .cnorm_qr_basis(X)
-}
 
 #' Pad (or cut) a coefficient vector to a given length
 #' @keywords internal
@@ -796,7 +783,7 @@ cmp_cum_pmf <- function(x, mu, nu, tol = 1e-12, max_terms = NULL, max_score = NU
   mom <- cmp_engine(eta, nu, q = x - 1, tol = tol,
                     max_terms = cmp_max_terms(mu, max_terms), max_score = max_score)
   pmf <- exp(nu * (x * eta - lgamma(x + 1)) - mom$logZ)
-  if (!is.null(max_score)) pmf[x > max_score] <- 0
+  if (!is.null(max_score)) pmf[!is.na(x) & x > max_score] <- 0
   cdf_prev <- mom$lower
   list(pmf = pmf, cdf_prev = cdf_prev, cdf = pmin(cdf_prev + pmf, 1), ok = mom$ok)
 }
@@ -811,13 +798,6 @@ cmp_opts <- function(model) {
   list(tol = tol,
        max_terms = attr(r, "max_terms"),
        max_score = attr(r, "max_score"))
-}
-
-#' Age groups for manifest percentiles and calibration checks
-#' @keywords internal
-#' @noRd
-cmp_age_groups <- function(age) {
-  .cnorm_age_groups(age)
 }
 
 #' Initial values for the CMP regression
@@ -900,34 +880,6 @@ cmp_evaluate <- function(params,
   list(nll = nll, grad = grad)
 }
 
-#' Calculate the negative log-likelihood for a CMP regression model
-#'
-#' @param params Parameter vector (mu coefficients, then nu coefficients).
-#' @param X_mu Design matrix for log(mu).
-#' @param X_nu Design matrix for log(nu) (or NULL for fixed nu).
-#' @param y Response vector (counts).
-#' @param weights Observation weights.
-#' @param fixed_nu Fixed dispersion when \code{X_nu} is NULL.
-#' @param tol,max_terms Tolerance and truncation limit of the series.
-#' @param max_score Optional ceiling (right-truncation), or NULL.
-#' @return Negative log-likelihood scalar.
-#' @keywords internal
-log_likelihood_cmp <- function(params, X_mu, X_nu = NULL, y, weights = NULL,
-                               fixed_nu = NULL, tol = 1e-12, max_terms = 2000L,
-                               max_score = NULL) {
-  cmp_evaluate(params, X_mu, X_nu, y, weights, fixed_nu, tol, max_terms, max_score)$nll
-}
-
-#' Analytic gradient of the negative log-likelihood for a CMP regression model
-#' @inheritParams log_likelihood_cmp
-#' @return Numeric gradient vector.
-#' @keywords internal
-gradient_cmp <- function(params, X_mu, X_nu = NULL, y, weights = NULL,
-                         fixed_nu = NULL, tol = 1e-12, max_terms = 2000L,
-                         max_score = NULL) {
-  cmp_evaluate(params, X_mu, X_nu, y, weights, fixed_nu, tol, max_terms, max_score)$grad
-}
-
 #' Build cached objective/gradient closures sharing one series evaluation
 #' @keywords internal
 #' @noRd
@@ -956,11 +908,11 @@ predictCoefficients_cmp <- function(model, ages) {
   if (!isCMP(model)) stop("Wrong object. Please provide object from class 'cnormCMP'.")
 
   ages_std <- (ages - attr(model$result, "age_mean")) / attr(model$result, "age_sd")
-  X_mu_new <- cmp_design(ages_std, model$mu_degree)
+  X_mu_new <- .cnorm_poly_design(ages_std, model$mu_degree)
   mu <- exp(drop(X_mu_new %*% model$mu_est))
 
   if (!is.null(model$nu_degree)) {
-    X_nu_new <- cmp_design(ages_std, model$nu_degree)
+    X_nu_new <- .cnorm_poly_design(ages_std, model$nu_degree)
     log_nu <- pmin(pmax(drop(X_nu_new %*% model$nu_est), CMP_LOG_NU_RANGE[1L]),
                    CMP_LOG_NU_RANGE[2L])
     nu <- exp(log_nu)
@@ -978,14 +930,16 @@ predictCoefficients_cmp <- function(model, ages) {
 
 #' Residuals of a CMP continuous norming model
 #'
-#' Computes residuals on the z-scale for a diagnostic check of the fitted model.
-#' When \code{age} and \code{score} are omitted, stored training data
-#' (\code{object$data}) are used automatically.
+#' Computes diagnostic residuals for a fitted CMP model. When \code{age} and
+#' \code{score} are omitted, stored training data (\code{object$data}) are used
+#' automatically.
 #'
 #' @param object A fitted model of class \code{"cnormCMP"}.
 #' @param age Optional numeric vector of ages (defaults to \code{object$data$age}).
 #' @param score Optional numeric vector of raw scores (defaults to \code{object$data$score}).
-#' @param type \code{"quantile"} (randomized, default) or \code{"z"} (mid-p).
+#' @param type \code{"quantile"} (randomized quantile residuals, default),
+#'   \code{"z"} (deterministic mid-p z-scores), or \code{"response"}
+#'   (\code{score} minus conditional expected count \eqn{E[Y \mid \text{age}]}).
 #' @param seed Optional RNG seed for randomized quantile residuals.
 #' @param ... Not used.
 #' @return A numeric vector of residuals.
@@ -993,7 +947,7 @@ predictCoefficients_cmp <- function(model, ages) {
 #'   \emph{Journal of Computational and Graphical Statistics}, 5(3), 236-244.
 #' @export
 residuals.cnormCMP <- function(object, age = NULL, score = NULL,
-                               type = c("quantile", "z"),
+                               type = c("quantile", "z", "response"),
                                seed = NULL, ...) {
   if (!isCMP(object)) stop("Wrong object. Please provide object from class 'cnormCMP'.")
   type <- match.arg(type)
@@ -1007,7 +961,17 @@ residuals.cnormCMP <- function(object, age = NULL, score = NULL,
   score <- round(score)
 
   pr <- predictCoefficients_cmp(object, age)
-  o <- cmp_opts(object)
+  o  <- cmp_opts(object)
+
+  if (type == "response") {
+    mom <- cmp_engine(base::log(pr$mu), pr$nu, tol = o$tol,
+                      max_terms = cmp_max_terms(pr$mu, o$max_terms),
+                      max_score = o$max_score)
+    ey <- mom$EY
+    ey[!mom$ok] <- NA_real_
+    return(as.numeric(score - ey))
+  }
+
   cp <- cmp_cum_pmf(score, pr$mu, pr$nu, tol = o$tol, max_terms = o$max_terms,
                     max_score = o$max_score)
 
@@ -1688,7 +1652,7 @@ diagnostics.cmp <- function(object, age = NULL, score = NULL, weights = NULL) {
     score_c <- score[keep]
 
     res <- residuals.cnormCMP(object, age_c, score_c, type = "z")
-    grp <- cmp_age_groups(age_c)
+    grp <- .cnorm_age_groups(age_c)
     calibration <- do.call(rbind, lapply(split(seq_along(res), grp), function(ix) {
       data.frame(age = mean(age_c[ix]),
                  n = length(ix),

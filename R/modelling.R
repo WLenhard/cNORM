@@ -214,7 +214,7 @@ bestModel <- function(data,
 
   if (is.null(R2) && terms == 0) {
     if (!is.null(results$highestConsistent)) {
-      i <- results$highestConsistent
+      i <- which(n_terms_per_row == results$highestConsistent)[1L]
       selectionStrategy <- 1
       report <- paste0("Final solution: ", n_terms_per_row[i],
                        " terms (highest consistent model)")
@@ -621,7 +621,7 @@ checkConsistency <- function(model,
 
   # age evaluation points (handles conventional norming with minAge == maxAge)
   if (maxAge > minAge) {
-    ages <- if (is.null(stepAge)) seq(minAge, maxAge, length.out = 4)
+    ages <- if (is.null(stepAge)) seq(minAge, maxAge, length.out = 8)
     else seq(minAge, maxAge, by = stepAge)
   } else {
     ages <- minAge
@@ -1017,8 +1017,9 @@ cnorm.cv <- function(data,
   if (is.na(width) && !is.null(attr(d, "width")))
     width <- attr(d, "width")
 
-  if (is.null(group) || (is.null(age) && is.na(width)))
+  if (is.null(group) && (is.null(age) || is.na(width)))
     stop("Please provide either a grouping variable or age and width.")
+  if (is.null(age)) age <- group
 
   if (is.null(weights)) weights <- attr(d, "weights")
 
@@ -1379,7 +1380,11 @@ getNormScoreSE <- function(model, type = 2) {
   minNorm <- model$minL1
   maxNorm <- model$maxL1
   raw <- data[[model$raw]]
-  age <- data[[model$age]]
+  age <- if (isTRUE(model$useAge) && !is.null(model$age)) {
+    data[[model$age]]
+  } else {
+    rep(0, nrow(data))
+  }
 
   fitted <- predictNorm(raw, age, model, minNorm = minNorm, maxNorm = maxNorm)
 
@@ -1391,7 +1396,6 @@ getNormScoreSE <- function(model, type = 2) {
   else
     return(sqrt(mean(diff^2)))
 }
-
 
 #' Build regression function for bestModel
 #'
@@ -1624,7 +1628,7 @@ filterSubsetRows <- function(results, keep) {
 #'   that function pick a self-scaling default based on the raw score range.
 #' @keywords internal
 #' @noRd
-screenSubset <- function(data1, results, raw, nAgePoints = 4,
+screenSubset <- function(data1, results, raw, nAgePoints = 8,
                          weights = NULL, minRaw = NULL, maxRaw = NULL,
                          descend = NULL, minDip = NULL) {
   all_vars <- colnames(results$outmat)
@@ -1635,8 +1639,6 @@ screenSubset <- function(data1, results, raw, nAgePoints = 4,
 
   nTerms <- as.integer(rowSums(results$outmat == "*"))
 
-  # the screening logic requires rows sorted by size, best (lowest RSS)
-  # model first within each size -- enforce rather than assume
   ord <- order(nTerms, results$rss)
   if (!identical(ord, seq_along(ord))) {
     results <- filterSubsetRows(results, ord)
@@ -1644,14 +1646,12 @@ screenSubset <- function(data1, results, raw, nAgePoints = 4,
   }
   nModels <- length(nTerms)
 
-  # screening requires pure, numeric Taylor terms and the L1/A1 columns
   taylorOnly <- all(grepl("^(L\\d+|A\\d+|L\\d+A\\d+)$", all_vars)) &&
     all(all_vars %in% colnames(data1)) &&
     all(vapply(data1[all_vars], is.numeric, logical(1))) &&
     !is.null(data1$L1) && !is.null(data1$A1)
 
   if (!taylorOnly) {
-    # cannot screen custom predictors: keep the best model per size
     keepFirst <- !duplicated(nTerms)
     results1 <- filterSubsetRows(results, keepFirst)
     results1$consistent <- rep(NA, sum(keepFirst))
@@ -1664,8 +1664,6 @@ screenSubset <- function(data1, results, raw, nAgePoints = 4,
   Lvals <- data1$L1
   Avals <- data1$A1
 
-  # lm.fit()/lm.wfit() cannot handle missing values -- restrict to
-  # complete cases (consistently for X, y, weights, and the L/A ranges)
   cc <- stats::complete.cases(X_full, y)
   if (!all(cc)) {
     X_full <- X_full[cc, , drop = FALSE]
@@ -1677,7 +1675,15 @@ screenSubset <- function(data1, results, raw, nAgePoints = 4,
 
   minL <- min(Lvals)
   maxL <- max(Lvals)
-  ages <- seq(min(Avals), max(Avals), length.out = nAgePoints)
+
+  a_matches <- grep("A\\d+", all_vars, value = TRUE)
+  maxApow <- if (length(a_matches) > 0L) {
+    max(as.integer(sub("^.*?A(\\d+).*$", "\\1", a_matches)))
+  } else {
+    0L
+  }
+  n_pts <- max(as.integer(nAgePoints), 2L * maxApow + 1L)
+  ages  <- seq(min(Avals), max(Avals), length.out = n_pts)
 
   if (is.null(minRaw)) minRaw <- min(y)
   if (is.null(maxRaw)) maxRaw <- max(y)
@@ -1699,13 +1705,11 @@ screenSubset <- function(data1, results, raw, nAgePoints = 4,
     else stats::lm.wfit(X_full[, sel, drop = FALSE], y, w = weights)
     cf <- fit$coefficients
 
-    if (anyNA(cf)) next                       # rank deficient -> inconsistent
+    if (anyNA(cf)) next
 
     B <- taylorCoefficientMatrix(cf)
-    if (is.null(B) || nrow(B) < 2L) next      # no L-dependency -> degenerate
+    if (is.null(B) || nrow(B) < 2L) next
 
-    # invariant: the intercept must survive into B[1, 1] -- it anchors the
-    # absolute raw score scale on which clipping and minDip operate
     stopifnot(isTRUE(all.equal(unname(B[1L, 1L]),
                                unname(cf[["(Intercept)"]]))))
 
@@ -1726,7 +1730,6 @@ screenSubset <- function(data1, results, raw, nAgePoints = 4,
     consistentFound <- ok
   }
 
-  # fallback: if no consistent model exists for a size, keep the best one
   keepFlag <- consistent
   for (term in unique(nTerms)) {
     idx <- which(nTerms == term)
@@ -1736,7 +1739,6 @@ screenSubset <- function(data1, results, raw, nAgePoints = 4,
   results1 <- filterSubsetRows(results, keepFlag)
   results1$consistent <- consistent[keepFlag]
 
-  # number of terms of the largest consistent model (not a row position)
   keptTerms <- nTerms[keepFlag]
   results1$highestConsistent <- if (any(results1$consistent))
     max(keptTerms[results1$consistent]) else NULL

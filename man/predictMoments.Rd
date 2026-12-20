@@ -29,8 +29,8 @@ predictMoments(model, age, ...)
 }
 \arguments{
 \item{model}{A model object of class \code{cnorm},
-\code{cnormBetaBinomial}, \code{cnormBetaBinomial2}, \code{cnormCMP},
-or \code{cnormShash}.}
+\code{cnormBetaBinomial}, \code{cnormBetaBinomial2}, \code{cnormNormal},
+\code{cnormCMP}, or \code{cnormShash}.}
 
 \item{age}{A numeric vector of ages (values of the explanatory variable)
 at which to compute the moments.}
@@ -39,7 +39,7 @@ at which to compute the moments.}
 \code{nNodes} or \code{censor}.}
 
 \item{nNodes}{Number of Gauss-Hermite quadrature nodes (default 100).
-Only relevant for the Taylor and SHASH methods; ignored for
+Only relevant for the Taylor, Normal, and SHASH methods; ignored for
 discrete models (Beta-Binomial, CMP), which are computed exactly by summation.}
 
 \item{censor}{Logical; if \code{TRUE} (default), the distribution is censored
@@ -86,6 +86,9 @@ The computation strategy depends on the model family:
     the distribution is censored at \code{[minRaw, maxRaw]} to match the
     empirical test score range, consistent with the other methods.
     Uncensored theoretical moments can be computed with \code{censor = FALSE}.}
+  \item{Normal (\code{cnormNormal})}{Moments are obtained by Gauss-Hermite
+    quadrature of \eqn{\mu(\text{age}) + \sigma(\text{age}) Z}, censored at
+    \code{minRaw}/\code{maxRaw}.}
   \item{SHASH (\code{cnormShash})}{Moments are obtained by Gauss-Hermite
     quadrature of the quantile function \code{qshash} evaluated at the
     age-specific distribution parameters, censored at
@@ -104,15 +107,15 @@ the censored moments are the substantively meaningful ones.
 \examples{
 \dontrun{
 # Taylor polynomial model
-model <- cnorm(raw = elfe$raw, group = elfe$group)
+model <- cnorm(raw ~ group, data = elfe)
 predictMoments(model, age = c(2.25, 2.75, 3.25, 3.75, 4.25))
 
 # Beta-binomial model
-bb <- cnorm.betabinomial(age = ppvt$age, score = ppvt$raw, n = 228)
+bb <- cnorm(raw ~ age, data = ppvt, family = "betabinomial", n = 228)
 predictMoments(bb, age = seq(4, 16, by = 2))
 
 # Conway-Maxwell-Poisson model (speeded tests)
-cmp <- cnorm.cmp(age = speeded$age, score = speeded$raw)
+cmp <- cnorm(fluency ~ age, data = speed, family = "cmp")
 predictMoments(cmp, age = c(7, 8, 9, 10))
 }
 

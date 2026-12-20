@@ -4,14 +4,17 @@
 \alias{normTable}
 \title{Generate norm tables for all model types}
 \usage{
-normTable(A, model, ...)
+normTable(A, model = NULL, ...)
 }
 \arguments{
 \item{A}{Age / grouping value(s), or a fitted model object (if using model-first order).}
 
 \item{model}{A fitted model object, or age / grouping value(s) (if \code{A} is the model).}
 
-\item{...}{Further arguments passed to the family-specific implementation.}
+\item{...}{Further arguments passed to the family-specific implementation
+(e.g., \code{start}/\code{end} or \code{minRaw}/\code{maxRaw}, \code{step},
+\code{minNorm}, \code{maxNorm}, \code{range}, \code{CI}, \code{reliability},
+\code{pretty}, \code{mid_p}).}
 }
 \value{
 A data frame (single age for Taylor models) or a named list of data frames
@@ -23,9 +26,13 @@ Convenience dispatcher that generates norm tables for any fitted cNORM model
 \code{cnormBetaBinomial2}, \code{cnormShash}, \code{cnormCMP}, or
 \code{cnormNormal}). Accepts either the classical argument order
 \code{normTable(A, model, ...)} or the model-first order
-\code{normTable(model, A, ...)}.
+\code{normTable(model, A, ...)} (including named \code{ages = ...}).
 }
 \seealso{
+\code{\link{rawTable}}, \code{\link{normTable.betabinomial}},
+  \code{\link{normTable.normal}}, \code{\link{normTable.cmp}},
+  \code{\link{normTable.shash}}
+
 Other model:
 \code{\link[=bestModel]{bestModel()}},
 \code{\link[=checkConsistency]{checkConsistency()}},

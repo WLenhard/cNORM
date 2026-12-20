@@ -15,7 +15,7 @@ autoselect.shash(
   min_mu = 1,
   min_sigma = 1,
   min_epsilon = 1,
-  min_delta = 0,
+  min_delta = -1,
   delta = 1,
   control = NULL,
   scale = "T",
@@ -31,11 +31,17 @@ autoselect.shash(
 
 \item{weights}{Optional numeric vector of observation weights.}
 
-\item{max_mu, max_sigma, max_epsilon, max_delta}{Maximum polynomial degrees (defaults: 4, 3, 3, 1).}
+\item{max_mu, max_sigma, max_epsilon, max_delta}{Maximum polynomial degrees
+(defaults: 4, 3, 3, 1).}
 
-\item{min_mu, min_sigma, min_epsilon, min_delta}{Minimum polynomial degrees (defaults: 1, 1, 1, 0).}
+\item{min_mu, min_sigma, min_epsilon}{Minimum polynomial degrees
+(defaults: 1, 1, 1; \code{min_sigma} and \code{min_epsilon} may be \code{0}).}
 
-\item{delta}{Fixed \eqn{\delta} value when \code{delta_degree = 0} (default 1).}
+\item{min_delta}{Minimum degree for \eqn{\log(\delta)} (\code{-1} = fixed
+\code{delta}, \code{0} = constant estimated \code{delta}; default \code{-1}).}
+
+\item{delta}{Fixed \eqn{\delta} value when \code{delta} degree is \code{-1}
+(default 1).}
 
 \item{control}{Optional control list passed to \code{\link[stats]{optim}}.}
 
@@ -57,9 +63,11 @@ Selected \code{cnormShash} model with \code{$selection} metadata.
 \description{
 Selects polynomial degrees for \eqn{\mu}, \eqn{\sigma}, \eqn{\epsilon}, and
 \eqn{\delta} in \code{\link{cnorm.shash}} by minimizing BIC over the grid.
-A degree of \code{0} for \eqn{\delta} fits a fixed-\code{delta} model
-(\code{delta_degree = NULL}).
+Matching \code{\link{autoselect.cmp}}, a degree of \code{-1} for \eqn{\delta}
+fits a fixed-\code{delta} model (\code{delta_degree = NULL}), while \code{0}
+estimates a constant \eqn{\delta} across age (\code{delta_degree = 0}).
 }
 \seealso{
-\code{\link{cnorm.shash}}, \code{\link{autoselect.betabinomial}}
+\code{\link{cnorm.shash}}, \code{\link{autoselect.betabinomial}},
+  \code{\link{autoselect.cmp}}
 }

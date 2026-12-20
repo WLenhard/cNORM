@@ -14,7 +14,6 @@
 #'   result <- cnorm(raw = elfe$raw, group = elfe$group)
 #'   plotRaw(result)
 #' }
-#' @import ggplot2
 #' @export
 #' @family plot
 plotRaw <- function(model, group = FALSE, type = 0) {
@@ -110,40 +109,28 @@ plotRaw <- function(model, group = FALSE, type = 0) {
 #' This function plots the manifest norm score against the fitted norm score from
 #' the inverse regression model per group. This helps to inspect the precision
 #' of the modeling process. The scores should not deviate too far from
-#' the regression line. Applicable for Taylor polynomial, beta-binomial, CMP, and shash models.
+#' the regression line. Applicable for Taylor polynomial, beta-binomial, Normal,
+#' CMP / Poisson, and SHASH models.
 #'
-#' @param model The regression model, usually from the 'cnorm', 'cnorm.betabinomial', 'cnorm.cmp', or 'cnorm.shash' function
-#' @param age In case of parametric models, please provide the age vector
-#' @param score In case of parametric models, please provide the score vector
-#' @param width In case of parametric models, please provide the width for the sliding window.
-#'              If null, the function tries to determine a sensible setting.
-#' @param weights Vector or variable name in the dataset with weights for each
-#' individual case. If NULL, no weights are used.
-#' @param group An optional grouping variable, use empty string for no group, the variable name
-#'              for Taylor polynomial models or a vector with the groups for parametric models
-#' @param minNorm lower bound of fitted norm scores
-#' @param maxNorm upper bound of fitted norm scores
+#' @param model The regression model from \code{\link{cnorm}} or any parametric
+#'   \code{cnorm.*} constructor.
+#' @param age Optional numeric age vector for parametric models (defaults to stored
+#'   training data when omitted).
+#' @param score Optional numeric raw score vector for parametric models (defaults to
+#'   stored training data when omitted).
+#' @param width Optional sliding window width for parametric models. If \code{NULL},
+#'   determined automatically.
+#' @param weights Optional vector or column name with observation weights.
+#' @param group Controls faceting by group: \code{FALSE} (default, no faceting),
+#'   \code{TRUE} (auto-group), a column name string in \code{model$data} (Taylor),
+#'   or a grouping vector matching \code{age}/\code{score}.
+#' @param minNorm Lower bound of fitted norm scores (Taylor models).
+#' @param maxNorm Upper bound of fitted norm scores (Taylor models).
 #' @param type Type of display: 0 = plot manifest against fitted values, 1 = plot
-#' manifest against difference values
+#'   manifest against difference values.
 #'
 #' @return A ggplot object representing the norm scores plot.
 #'
-#' @examples
-#' \dontrun{
-#' # Taylor polynomial model
-#' model <- cnorm(raw = elfe$raw, group = elfe$group)
-#' plot(model, "norm")
-#'
-#' # Beta-binomial model
-#' model.bb <- cnorm.betabinomial(elfe$group, elfe$raw, n = 28)
-#' plotNorm(model.bb, age = elfe$group, score = elfe$raw)
-#'
-#' # Conway-Maxwell-Poisson model
-#' model.cmp <- cnorm.cmp(speeded$age, speeded$raw)
-#' plotNorm(model.cmp, age = speeded$age, score = speeded$raw)
-#' }
-#'
-#' @import ggplot2
 #' @export
 #' @family plot
 plotNorm <- function(model,
@@ -156,33 +143,39 @@ plotNorm <- function(model,
                      maxNorm = NULL,
                      type = 0) {
   is_taylor <- isTaylor(model)
+  facet_by_group <- FALSE
+  group_label <- "group"
+
   if (is_taylor) {
     data <- model$data
-    model <- model$model
+    m <- model$model
 
-    if (is.null(minNorm)) {
-      minNorm <- model$minL1
-    }
-
-    if (is.null(maxNorm)) {
-      maxNorm <- model$maxL1
-    }
+    if (is.null(minNorm)) minNorm <- m$minL1
+    if (is.null(maxNorm)) maxNorm <- m$maxL1
 
     d <- data
-    raw <- data[[model$raw]]
-    if (attr(data, "useAge"))
-      age <- data[[model$age]]
-    else
-      age <- rep(0, length = nrow(data))
+    raw <- data[[m$raw]]
+    age_vec <- if (isTRUE(attr(data, "useAge"))) data[[m$age]] else rep(0, nrow(data))
 
-    d$fitted <- predictNorm(raw, age, model, minNorm = minNorm, maxNorm = maxNorm)
+    d$fitted <- predictNorm(raw, age_vec, m, minNorm = minNorm, maxNorm = maxNorm)
 
-    if (group) {
+    if (isTRUE(group)) {
+      facet_by_group <- TRUE
       if ("group" %in% colnames(d)) {
         d$group <- as.factor(d$group)
       } else {
-        d$group <- as.factor(getGroups(d$age))
+        d$group <- as.factor(getGroups(age_vec))
       }
+    } else if (is.character(group) && length(group) == 1L && nzchar(group)) {
+      if (!(group %in% colnames(d))) {
+        stop("Grouping variable '", group, "' not found in model data.")
+      }
+      facet_by_group <- TRUE
+      group_label <- group
+      d$group <- as.factor(d[[group]])
+    } else if ((is.numeric(group) || is.factor(group)) && length(group) == nrow(d)) {
+      facet_by_group <- TRUE
+      d$group <- as.factor(group)
     }
 
   } else if (isParametric(model)) {
@@ -194,164 +187,154 @@ plotNorm <- function(model,
       }
     }
     if (is.null(age) || is.null(score)) {
-      stop(
-        "Please provide age and score vectors for parametric models and the width for the sliding window."
-      )
+      stop("Please provide age and score vectors for parametric models.")
+    }
+    if (!is.numeric(age) || !is.numeric(score)) {
+      stop("'age' and 'score' must be numeric vectors.")
+    }
+    if (length(age) != length(score)) {
+      stop("The lengths of 'age' and 'score' must be the same.")
+    }
+    if (!is.null(weights)) {
+      if (!is.numeric(weights) || length(weights) != length(age)) {
+        stop("'weights' must be a numeric vector with the same length as 'age' and 'score'.")
+      }
     }
 
-    # Extract model scale ensuring manifest norm scores match fitted norm scores
     scaleMean <- attr(model$result, "scaleMean")
-    scaleSD <- attr(model$result, "scaleSD")
-    model_scale <- c(scaleMean, scaleSD)
+    scaleSD   <- attr(model$result, "scaleSD")
+    is_perc_scale <- is.null(scaleMean) || is.na(scaleMean) ||
+      is.null(scaleSD) || is.na(scaleSD)
+    model_scale <- if (is_perc_scale) "percentile" else c(scaleMean, scaleSD)
+    descend <- isTRUE(attr(model$result, "descend"))
 
     d <- data.frame(age = age, score = score)
-    if (is.null(width) &&
-        !(length(age) / length(unique(age)) >= 50 && min(table(age)) > 30)) {
-      width <- diff(range(age)) / length(unique(getGroups(age)))
+    has_group_vec <- (is.numeric(group) || is.factor(group) ||
+                        (is.character(group) && length(group) == length(age))) &&
+      length(group) == length(age)
+    if (has_group_vec) {
+      d$.user_group <- as.factor(group)
+    }
+
+    keep <- is.finite(d$age) & is.finite(d$score)
+    if (!is.null(weights)) {
+      keep <- keep & is.finite(weights) & (weights > 0)
+      weights <- weights[keep]
+    }
+    d <- d[keep, , drop = FALSE]
+    if (nrow(d) < 2L) {
+      stop("Insufficient valid observations (with positive weights) to plot norm scores.")
+    }
+
+    n_unique_age <- length(unique(d$age))
+    if (is.null(width) && n_unique_age > 1L &&
+        !(nrow(d) / n_unique_age >= 50 && min(table(d$age)) > 30)) {
+      width <- diff(range(d$age)) / length(unique(getGroups(d$age)))
     }
 
     if (is.null(width)) {
       d$group <- d$age
-      if (is.null(weights))
-        d <- rankByGroup(data = d,
-                         group = "age",
-                         raw = "score",
-                         descend = isTRUE(attr(model$result, "descend")),
-                         scale = model_scale)
-      else
-        d <- rankByGroup(
-          data = d,
-          group = "age",
-          raw = "score",
-          weights = weights,
-          descend = isTRUE(attr(model$result, "descend")),
-          scale = model_scale
-        )
+      d <- rankByGroup(
+        data    = d,
+        group   = "age",
+        raw     = "score",
+        weights = weights,
+        descend = descend,
+        scale   = model_scale,
+        silent  = TRUE
+      )
     } else {
-      if (is.null(weights))
-        d <- rankBySlidingWindow(
-          data = d,
-          age = "age",
-          raw = "score",
-          width = width,
-          descend = isTRUE(attr(model$result, "descend")),
-          scale = model_scale
-        )
-      else
-        d <- rankBySlidingWindow(
-          data = d,
-          age = "age",
-          raw = "score",
-          weights = weights,
-          width = width,
-          descend = isTRUE(attr(model$result, "descend")),
-          scale = model_scale
-        )
+      d <- rankBySlidingWindow(
+        data    = d,
+        age     = "age",
+        raw     = "score",
+        width   = width,
+        weights = weights,
+        descend = descend,
+        scale   = model_scale,
+        silent  = TRUE
+      )
     }
 
-    # S3 dispatch to predict.cnormBetaBinomial, predict.cnormCMP, or predict.cnormShash
-    d$fitted <- predict(model, d$age, d$score)
-    if (isTRUE(group)) {
+    if (is_perc_scale) {
+      d$normValue <- d$normValue * 100
+    }
+    d$fitted <- stats::predict(model, d$age, d$score)
+
+    if (has_group_vec) {
+      facet_by_group <- TRUE
+      d$group <- d$.user_group
+    } else if (isTRUE(group)) {
+      facet_by_group <- TRUE
       d$group <- as.factor(if (length(unique(d$age)) <= 30) d$age else getGroups(d$age))
     }
   } else {
-    stop("Please provide an object of type cnorm, cnormBetaBinomial, cnormBetaBinomial2, cnormCMP, or cnormShash.")
+    stop("Please provide an object of type cnorm, cnormBetaBinomial, cnormBetaBinomial2, cnormNormal, cnormCMP, or cnormShash.")
   }
 
   if (!"normValue" %in% colnames(d)) {
-    stop(
-      "The 'normValue' column is missing from the data. Please ensure it's present for both cnorm and parametric models."
-    )
+    stop("The 'normValue' column is missing from the data.")
   }
 
   d$diff <- d$fitted - d$normValue
-  d <- d[!is.na(d$fitted) & !is.na(d$diff), ]
+  d <- d[!is.na(d$fitted) & !is.na(d$diff), , drop = FALSE]
 
   rmse <- round(sqrt(mean(d$diff^2)), digits = 4)
-  r <- round(cor(d$fitted, d$normValue, use = "pairwise.complete.obs"),
-             digits = 4)
+  r    <- round(cor(d$fitted, d$normValue, use = "pairwise.complete.obs"), digits = 4)
 
   if (type == 0) {
-    if (is_taylor) {
-      title <- if (isTRUE(group) ||
-                   (is.character(group) &&
-                    nzchar(group)))
-        paste("Observed vs. Fitted Norm Scores by", group)
-      else
-        "Observed vs. Fitted Norm Scores"
+    title <- if (facet_by_group) {
+      paste("Observed vs. Fitted Norm Scores by", group_label)
     } else {
-      title <- if (is.numeric(group))
-        paste("Observed vs. Fitted Norm Scores by group")
-      else
-        "Observed vs. Fitted Norm Scores"
+      "Observed vs. Fitted Norm Scores"
     }
 
     p <- ggplot(d, aes(x = .data$normValue, y = .data$fitted)) +
       geom_point(alpha = 0.2, color = "#0033AA") +
-      geom_abline(
-        intercept = 0,
-        slope = 1,
-        color = "red",
-        linetype = "dashed"
-      ) +
+      geom_abline(intercept = 0, slope = 1, color = "red", linetype = "dashed") +
       labs(
-        title = title,
+        title    = title,
         subtitle = paste("r =", r, ", RMSE =", rmse),
-        x = "Observed Scores",
-        y = "Fitted Scores"
+        x        = "Observed Scores",
+        y        = "Fitted Scores"
       )
   } else {
-    if (is_taylor) {
-      title <- if (group != "" &&
-                   !is.null(group))
-        paste("Observed Norm Scores vs. Difference Scores by", group)
-      else
-        "Observed Norm Scores vs. Difference Scores"
+    title <- if (facet_by_group) {
+      paste("Observed Norm Scores vs. Difference Scores by", group_label)
     } else {
-      title <- if (is.numeric(group))
-        paste("Observed Norm Scores vs. Difference Scores by group")
-      else
-        "Observed Norm Scores vs. Difference Scores"
+      "Observed Norm Scores vs. Difference Scores"
     }
 
     p <- ggplot(d, aes(x = .data$normValue, y = .data$diff)) +
       geom_point(alpha = 0.5, color = "#0033AA") +
-      geom_hline(yintercept = 0,
-                 color = "red",
-                 linetype = "dashed") +
+      geom_hline(yintercept = 0, color = "red", linetype = "dashed") +
       labs(
-        title = title,
+        title    = title,
         subtitle = paste("r =", r, ", RMSE =", rmse),
-        x = "Observed Scores",
-        y = "Difference"
+        x        = "Observed Scores",
+        y        = "Difference"
       )
   }
 
-  if (isTRUE(group) || (is.character(group) && nzchar(group))) {
-    p <- p + facet_wrap( ~ group)
+  if (facet_by_group) {
+    p <- p + facet_wrap(~ group)
   }
 
-  p <- p + theme_minimal() +
+  p + theme_minimal() +
     theme(
-      plot.title = element_text(
-        hjust = 0.5,
-        size = 16,
-        face = "bold"
-      ),
-      plot.subtitle = element_text(hjust = 0.5, size = 12),
-      axis.title = element_text(size = 12, face = "bold"),
-      axis.text = element_text(size = 10),
-      legend.position = "right",
-      legend.title = element_text(size = 12, face = "bold"),
-      legend.text = element_text(size = 10),
+      plot.title       = element_text(hjust = 0.5, size = 16, face = "bold"),
+      plot.subtitle    = element_text(hjust = 0.5, size = 12),
+      axis.title       = element_text(size = 12, face = "bold"),
+      axis.text        = element_text(size = 10),
+      legend.position  = "right",
+      legend.title     = element_text(size = 12, face = "bold"),
+      legend.text      = element_text(size = 10),
       panel.grid.major = element_line(color = "gray90"),
       panel.grid.minor = element_line(color = "gray95")
     )
-
-  return(p)
 }
 
-#' @import ggplot2
+
 #' @export
 #' @family plot
 #'
@@ -409,81 +392,90 @@ plotNormCurves <- function(model,
     model <- model$model
   }
 
-  parametric <- isParametric(model)
+  parametric       <- isParametric(model)
   is_beta_binomial <- isBeta(model)
-  is_shash <- isSHASH(model)
-  is_cmp <- isCMP(model)
-  is_normal <- isNormal(model)
+  is_shash         <- isSHASH(model)
+  is_cmp           <- isCMP(model)
+  is_normal        <- isNormal(model)
 
   if (!parametric && !model$useAge) {
     stop("Age or group variable explicitly set to FALSE in dataset. No plotting available.")
   }
 
-  # Get scale information
   if (parametric) {
     scaleMean <- attr(model$result, "scaleMean")
-    scaleSD <- attr(model$result, "scaleSD")
+    scaleSD   <- attr(model$result, "scaleSD")
   } else {
     scaleMean <- model$scaleM
-    scaleSD <- model$scaleSD
+    scaleSD   <- model$scaleSD
   }
+  is_perc_scale <- is.null(scaleMean) || is.na(scaleMean) ||
+    is.null(scaleSD) || is.na(scaleSD)
 
   if (is.null(normList)) {
-    normList <- c(-2, -1, 0, 1, 2) * scaleSD + scaleMean
+    normList <- if (is_perc_scale) {
+      c(0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)
+    } else {
+      c(-2, -1, 0, 1, 2) * scaleSD + scaleMean
+    }
   }
 
   if (is.null(minAge)) {
-    minAge <- if (parametric)
-      attr(model$result, "age_mean") - 2 * attr(model$result, "age_sd")
-    else
+    minAge <- if (parametric) {
+      attr(model$result, "ageMin") %||%
+        (attr(model$result, "age_mean") - 2 * attr(model$result, "age_sd"))
+    } else {
       model$minA1
+    }
   }
 
   if (is.null(maxAge)) {
-    maxAge <- if (parametric)
-      attr(model$result, "age_mean") + 2 * attr(model$result, "age_sd")
-    else
+    maxAge <- if (parametric) {
+      attr(model$result, "ageMax") %||%
+        (attr(model$result, "age_mean") + 2 * attr(model$result, "age_sd"))
+    } else {
       model$maxA1
+    }
   }
 
   if (is.null(minRaw)) {
-    minRaw <- if (is_beta_binomial || is_cmp)
+    minRaw <- if (is_beta_binomial || is_cmp) {
       0
-    else if (is_shash || is_normal)
+    } else if (is_shash || is_normal) {
       attr(model$result, "min")
-    else
+    } else {
       model$minRaw
+    }
   }
 
   if (is.null(maxRaw)) {
-    maxRaw <- if (parametric)
-      attr(model$result, "max")
-    else
-      model$maxRaw
+    maxRaw <- if (parametric) attr(model$result, "max") else model$maxRaw
   }
 
   frame_list <- lapply(normList, function(norm) {
     if (parametric) {
       ages <- seq(minAge, maxAge, by = step)
-      p_val <- pnorm((norm - scaleMean) / scaleSD)
+      p_val <- if (is_perc_scale) {
+        if (norm > 1) norm / 100 else norm
+      } else {
+        pnorm((norm - scaleMean) / scaleSD)
+      }
       if (isTRUE(attr(model$result, "descend"))) p_val <- 1 - p_val
 
       if (is_beta_binomial) {
-        raws <- sapply(ages, function(a) {
-          if (inherits(model, "cnormBetaBinomial")) {
-            pred <- predictCoefficients(model, a)
-          } else {
-            pred <- predictCoefficients2(model, a, attr(model$result, "max"))
-          }
-          qbeta(p_val, pred$a, pred$b) * attr(model$result, "max")
-        })
+        preds <- if (inherits(model, "cnormBetaBinomial")) {
+          predictCoefficients(model, ages)
+        } else {
+          predictCoefficients2(model, ages, attr(model$result, "max"))
+        }
+        raws <- stats::qbeta(p_val, preds$a, preds$b) * attr(model$result, "max")
       } else if (is_shash) {
         preds <- predictCoefficients_shash(model, ages)
         raws <- qshash(p_val, mu = preds$mu, sigma = preds$sigma,
                        epsilon = preds$epsilon, delta = preds$delta)
       } else if (is_normal) {
         preds <- predictCoefficients_normal(model, ages)
-        raws <- qnorm(p_val, mean = preds$mu, sd = preds$sigma)
+        raws <- stats::qnorm(p_val, mean = preds$mu, sd = preds$sigma)
       } else if (is_cmp) {
         preds <- predictCoefficients_cmp(model, ages)
         ms <- attr(model$result, "max_score")
@@ -491,61 +483,47 @@ plotNormCurves <- function(model,
                      max_score = if (is.null(ms)) Inf else ms)
       }
 
+      if (!is.null(minRaw) && is.finite(minRaw)) raws <- pmax(raws, minRaw)
+      if (!is.null(maxRaw) && is.finite(maxRaw)) raws <- pmin(raws, maxRaw)
       data.frame(n = norm, raw = raws, age = ages)
     } else {
       normCurve <- getNormCurve(
-        norm,
-        model,
-        minAge = minAge,
-        maxAge = maxAge,
-        step = step,
-        minRaw = minRaw,
-        maxRaw = maxRaw
+        norm, model,
+        minAge = minAge, maxAge = maxAge, step = step,
+        minRaw = minRaw, maxRaw = maxRaw
       )
-      data.frame(n = norm,
-                 raw = normCurve$raw,
-                 age = normCurve$age)
+      data.frame(n = norm, raw = normCurve$raw, age = normCurve$age)
     }
   })
   valueList <- do.call(rbind, frame_list)
 
-  # Create rainbow color palette
   n_colors <- length(unique(valueList$n))
   color_palette <- rainbow(n_colors)
 
-  # Create ggplot
-  p <- ggplot(valueList, aes(
-    x = .data$age,
-    y = .data$raw,
-    color = factor(.data$n)
-  )) +
+  ggplot(valueList, aes(x = .data$age, y = .data$raw, color = factor(.data$n, levels = normList))) +
     geom_line(linewidth = 1) +
     scale_color_manual(
-      name = "Norm Score",
+      name   = "Norm Score",
       values = color_palette,
       labels = paste("Norm", normList)
     ) +
     labs(title = "Norm Curves", x = "Explanatory Variable (Age)", y = "Raw Score") +
     theme_minimal() +
     theme(
-      plot.title = element_text(
-        hjust = 0.5,
-        size = 16,
-        face = "bold"
-      ),
-      axis.title = element_text(size = 12, face = "bold"),
-      axis.title.x = element_text(margin = margin(t = 10)),
-      axis.title.y = element_text(margin = margin(r = 10)),
-      axis.text = element_text(size = 10),
-      legend.position = "right",
-      legend.title = element_text(size = 12, face = "bold"),
-      legend.text = element_text(size = 10),
+      plot.title       = element_text(hjust = 0.5, size = 16, face = "bold"),
+      axis.title       = element_text(size = 12, face = "bold"),
+      axis.title.x     = element_text(margin = margin(t = 10)),
+      axis.title.y     = element_text(margin = margin(r = 10)),
+      axis.text        = element_text(size = 10),
+      legend.position  = "right",
+      legend.title     = element_text(size = 12, face = "bold"),
+      legend.text      = element_text(size = 10),
       panel.grid.major = element_line(color = "gray90"),
       panel.grid.minor = element_line(color = "gray95")
     )
-
-  return(p)
 }
+
+
 
 #' Cumulative norm distribution plot for conventional-norming models
 #'
@@ -727,9 +705,15 @@ plotPercentiles <- function(model,
   }
 
   if (is.null(scale)) {
-    T <- qnorm(percentiles, m$scaleM, m$scaleSD)
-  } else if ((typeof(scale) == "double" && length(scale) == 2)) {
-    T <- qnorm(percentiles, scale[1], scale[2])
+    T <- if (is.null(m$scaleM) || is.na(m$scaleM) ||
+             is.null(m$scaleSD) || is.na(m$scaleSD)) {
+      percentiles
+    } else {
+      qnorm(percentiles, m$scaleM, m$scaleSD)
+    }
+  } else if (is.numeric(scale) && length(scale) == 2L &&
+             all(is.finite(scale)) && scale[2L] > 0) {
+    T <- qnorm(percentiles, scale[1L], scale[2L])
   } else if (scale == "IQ") {
     T <- qnorm(percentiles, 100, 15)
   } else if (scale == "z") {
@@ -868,28 +852,39 @@ plotPercentiles <- function(model,
 
 #' Plot the density function per group by raw score
 #'
-#' This function plots density curves based on the regression model against the raw scores.
-#' It supports traditional continuous norming models, beta-binomial models, Conway-Maxwell-Poisson (CMP)
-#' models, and SHASH models.
+#' This function plots density curves (or probability mass functions for discrete
+#' models) based on the regression model against the raw scores. It supports
+#' distribution-free Taylor polynomial models (\code{cnorm}) as well as
+#' beta-binomial, Normal (Gaussian), Conway-Maxwell-Poisson (CMP / Poisson),
+#' and SHASH models.
 #'
-#' @param model The model from the bestModel function, a cnorm object, a cnormBetaBinomial, a cnormBetaBinomial2,
-#'    a cnormCMP, or a cnormShash object.
-#' @param minRaw Lower bound of the raw score. If NULL, it's automatically determined based on the model type.
-#' @param maxRaw Upper bound of the raw score. If NULL, it's automatically determined based on the model type.
-#' @param minNorm Lower bound of the norm score. If NULL, it's automatically determined based on the model type.
-#' @param maxNorm Upper bound of the norm score. If NULL, it's automatically determined based on the model type.
-#' @param group Numeric vector specifying the age groups to plot. If NULL, groups are automatically selected.
+#' @param model The model from \code{\link{bestModel}}, a \code{cnorm} object,
+#'   or a parametric model object (\code{cnormBetaBinomial},
+#'   \code{cnormBetaBinomial2}, \code{cnormNormal}, \code{cnormCMP}, or
+#'   \code{cnormShash}).
+#' @param minRaw Lower bound of the raw score. If \code{NULL}, automatically
+#'   determined from the model.
+#' @param maxRaw Upper bound of the raw score. If \code{NULL}, automatically
+#'   determined from the model.
+#' @param minNorm Lower bound of the norm score (z-scale for parametric models;
+#'   model norm scale for Taylor models). If \code{NULL}, automatically determined.
+#' @param maxNorm Upper bound of the norm score (z-scale for parametric models;
+#'   model norm scale for Taylor models). If \code{NULL}, automatically determined.
+#' @param group Numeric vector specifying the age groups to plot. If \code{NULL},
+#'   four groups spanning the modeled age range are selected automatically.
 #'
-#' @return A ggplot object representing the density functions.
+#' @return A \code{ggplot} object representing the density or probability mass
+#'   functions.
 #'
 #' @details
-#' The function generates density curves (or PMFs for discrete models) for specified age groups,
-#' allowing for easy comparison of score distributions across different ages.
+#' The function generates density curves (or PMFs for discrete models) for
+#' specified age groups, allowing visual inspection of how the raw score
+#' distribution shifts and changes shape across age.
 #'
-#' For beta-binomial and CMP models, the display reflects the probability mass function, while for
-#' continuous models (Taylor and SHASH), it displays the probability density function.
+#' For beta-binomial and CMP / Poisson models, the y-axis displays the
+#' probability mass function; for continuous models (Taylor, Normal, and SHASH),
+#' it displays the probability density function.
 #'
-#' @import ggplot2
 #' @export
 #' @family plot
 plotDensity <- function(model,
@@ -902,60 +897,52 @@ plotDensity <- function(model,
     model <- model$model
   }
 
+  parametric       <- isParametric(model)
   is_beta_binomial <- isBeta(model)
-  is_shash <- isSHASH(model)
-  is_cmp <- isCMP(model)
-  is_normal <- isNormal(model)
+  is_shash         <- isSHASH(model)
+  is_cmp           <- isCMP(model)
+  is_normal        <- isNormal(model)
 
-  if (is.null(minNorm)) {
-    minNorm <- if (is_beta_binomial || is_shash || is_cmp || is_normal)
-      -3
-    else
-      model$minL1
+  if (!parametric && !inherits(model, "cnormModel")) {
+    stop("Please provide a valid cNORM model object (cnorm, cnormBetaBinomial, ",
+         "cnormBetaBinomial2, cnormNormal, cnormCMP, or cnormShash).")
   }
 
+  if (is.null(minNorm)) {
+    minNorm <- if (parametric) -3 else model$minL1
+  }
   if (is.null(maxNorm)) {
-    maxNorm <- if (is_beta_binomial || is_shash || is_cmp || is_normal)
-      3
-    else
-      model$maxL1
+    maxNorm <- if (parametric) 3 else model$maxL1
+  }
+  if (minNorm >= maxNorm) {
+    stop("'minNorm' must be less than 'maxNorm'.")
   }
 
   if (is.null(minRaw)) {
-    minRaw <- if (is_beta_binomial || is_cmp)
+    minRaw <- if (is_beta_binomial || is_cmp) {
       0
-    else if (is_shash || is_normal)
+    } else if (is_shash || is_normal) {
       attr(model$result, "min")
-    else
+    } else {
       model$minRaw
+    }
   }
   if (is.null(maxRaw)) {
-    maxRaw <- if (is_beta_binomial || is_shash || is_cmp || is_normal)
-      attr(model$result, "max")
-    else
-      model$maxRaw
+    maxRaw <- if (parametric) attr(model$result, "max") else model$maxRaw
   }
 
   if (is.null(group)) {
-    if (is_beta_binomial || is_shash || is_cmp || is_normal) {
+    if (parametric) {
       age_min <- attr(model$result, "ageMin")
       age_max <- attr(model$result, "ageMax")
-      group <- round(seq(
-        from = age_min,
-        to = age_max,
-        length.out = 4
-      ), digits = 3)
+      group <- round(seq(from = age_min, to = age_max, length.out = 4), digits = 3)
     } else if (model$useAge) {
-      group <- round(seq(
-        from = model$minA1,
-        to = model$maxA1,
-        length.out = 4
-      ),
-      digits = 3)
+      group <- round(seq(from = model$minA1, to = model$maxA1, length.out = 4), digits = 3)
     } else {
       group <- c(1)
     }
   }
+  group <- unique(group)
 
   step <- (maxNorm - minNorm) / 100
 
@@ -967,53 +954,81 @@ plotDensity <- function(model,
 
   matrix_list <- lapply(group, function(g) {
     if (is_beta_binomial) {
-      norm <- normTable.betabinomial(model, ages = g, n = attr(model$result, "max"))[[1]]
+      norm <- normTable.betabinomial(
+        model,
+        ages  = g,
+        n     = attr(model$result, "max"),
+        range = Inf
+      )[[1L]]
       norm$group <- rep(g, length.out = nrow(norm))
-      colnames(norm)[colnames(norm) == "x"] <- "raw"
+      colnames(norm)[colnames(norm) == "x"]    <- "raw"
       colnames(norm)[colnames(norm) == "norm"] <- "norm1"
-      colnames(norm)[colnames(norm) == "z"] <- "norm"
+      colnames(norm)[colnames(norm) == "z"]    <- "norm"
     } else if (is_cmp) {
-      norm <- normTable.cmp(model, ages = g, start = minRaw, end = maxRaw)[[1]]
+      norm <- normTable.cmp(
+        model,
+        ages  = g,
+        start = minRaw,
+        end   = maxRaw,
+        range = Inf
+      )[[1L]]
       norm$group <- rep(g, length.out = nrow(norm))
-      colnames(norm)[colnames(norm) == "x"] <- "raw"
+      colnames(norm)[colnames(norm) == "x"]    <- "raw"
       colnames(norm)[colnames(norm) == "norm"] <- "norm1"
-      colnames(norm)[colnames(norm) == "z"] <- "norm"
+      colnames(norm)[colnames(norm) == "z"]    <- "norm"
     } else if (is_shash) {
-      norm <- normTable.shash(model, ages = g, start = minRaw, end = maxRaw, step = step_cont)[[1]]
+      norm <- normTable.shash(
+        model,
+        ages  = g,
+        start = minRaw,
+        end   = maxRaw,
+        step  = step_cont,
+        range = Inf
+      )[[1L]]
       norm$group <- rep(g, length.out = nrow(norm))
-      colnames(norm)[colnames(norm) == "x"] <- "raw"
+      colnames(norm)[colnames(norm) == "x"]    <- "raw"
       colnames(norm)[colnames(norm) == "norm"] <- "norm1"
-      colnames(norm)[colnames(norm) == "z"] <- "norm"
+      colnames(norm)[colnames(norm) == "z"]    <- "norm"
     } else if (is_normal) {
-      norm <- normTable.normal(model, ages = g, start = minRaw, end = maxRaw, step = step_cont)[[1]]
+      norm <- normTable.normal(
+        model,
+        ages  = g,
+        start = minRaw,
+        end   = maxRaw,
+        step  = step_cont,
+        range = Inf
+      )[[1L]]
       norm$group <- rep(g, length.out = nrow(norm))
-      colnames(norm)[colnames(norm) == "x"] <- "raw"
+      colnames(norm)[colnames(norm) == "x"]    <- "raw"
       colnames(norm)[colnames(norm) == "norm"] <- "norm1"
-      colnames(norm)[colnames(norm) == "z"] <- "norm"
+      colnames(norm)[colnames(norm) == "z"]    <- "norm"
     } else {
       norm <- normTable(
         g,
-        model = model,
+        model   = model,
         minNorm = minNorm,
         maxNorm = maxNorm,
-        minRaw = minRaw,
-        maxRaw = maxRaw,
-        step = step,
-        pretty = FALSE
+        minRaw  = minRaw,
+        maxRaw  = maxRaw,
+        step    = step,
+        pretty  = FALSE
       )
       norm$group <- rep(g, length.out = nrow(norm))
     }
-    return(norm)
+    norm
   })
 
   matrix <- do.call(rbind, matrix_list)
-  matrix <- matrix[matrix$norm > minNorm & matrix$norm < maxNorm, ]
-  matrix <- matrix[matrix$raw >= minRaw & matrix$raw <= maxRaw, ]
+  matrix <- matrix[matrix$norm > minNorm & matrix$norm < maxNorm, , drop = FALSE]
+  matrix <- matrix[matrix$raw >= minRaw & matrix$raw <= maxRaw, , drop = FALSE]
 
   if (is_beta_binomial || is_cmp) {
     matrix$density <- matrix$Px
   } else if (is_shash || is_normal) {
     matrix$density <- matrix$Px / step_cont
+  } else if (is.null(model$scaleM) || is.na(model$scaleM) ||
+             is.null(model$scaleSD) || is.na(model$scaleSD)) {
+    matrix$density <- dnorm(qnorm(pmin(pmax(matrix$norm, 1e-12), 1 - 1e-12)))
   } else {
     matrix$density <- dnorm(matrix$norm, mean = model$scaleM, sd = model$scaleSD)
   }
@@ -1030,27 +1045,35 @@ plotDensity <- function(model,
     "Density Functions (Taylor Polynomial)"
   }
 
-  matrix <- matrix[complete.cases(matrix), ]
+  matrix <- matrix[is.finite(matrix$raw) & is.finite(matrix$density) & !is.na(matrix$group), , drop = FALSE]
+  matrix$group_factor <- factor(matrix$group, levels = group)
+
   p <- ggplot(matrix, aes(
-    x = .data$raw,
-    y = .data$density,
-    color = factor(group)
+    x     = .data$raw,
+    y     = .data$density,
+    color = .data$group_factor
   )) +
     geom_line(linewidth = 1, na.rm = TRUE) +
-    scale_color_viridis_d(name = "Group",
-                          labels = paste("Group", group),
-                          option = "plasma") +
-    labs(title = title, x = "Raw Score", y = if (is_beta_binomial || is_cmp) "Probability" else "Density") +
+    scale_color_viridis_d(
+      name   = "Group",
+      labels = stats::setNames(paste("Group", group), as.character(group)),
+      option = "plasma"
+    ) +
+    labs(
+      title = title,
+      x     = "Raw Score",
+      y     = if (is_beta_binomial || is_cmp) "Probability" else "Density"
+    ) +
     theme_minimal() +
     theme(
-      plot.title = element_text(hjust = 0.5, size = 16, face = "bold"),
-      axis.title = element_text(size = 12, face = "bold"),
-      axis.text = element_text(size = 10),
-      axis.title.x = element_text(margin = margin(t = 10)),
-      axis.title.y = element_text(margin = margin(r = 10)),
-      legend.position = "right",
-      legend.title = element_text(size = 12, face = "bold"),
-      legend.text = element_text(size = 10),
+      plot.title       = element_text(hjust = 0.5, size = 16, face = "bold"),
+      axis.title       = element_text(size = 12, face = "bold"),
+      axis.text        = element_text(size = 10),
+      axis.title.x     = element_text(margin = margin(t = 10)),
+      axis.title.y     = element_text(margin = margin(r = 10)),
+      legend.position  = "right",
+      legend.title     = element_text(size = 12, face = "bold"),
+      legend.text      = element_text(size = 10),
       panel.grid.major = element_line(color = "gray90"),
       panel.grid.minor = element_line(color = "gray95")
     )
@@ -1504,7 +1527,13 @@ compare <- function(model1,
                     subtitle = NULL,
                     discrete = FALSE) {
 
-  # Helper to query descending scale orientation for any model family
+  if ((isTaylor(model1) && !isTRUE(model1$model$useAge)) ||
+      (isTaylor(model2) && !isTRUE(model2$model$useAge))) {
+    stop("compare() requires models with an age/grouping variable; ",
+         "conventional single-group ('raw ~ 1') models are not supported.",
+         call. = FALSE)
+  }
+
   get_model_descend <- function(m) {
     if (isTaylor(m)) {
       isTRUE(m$model$descend)
@@ -1523,32 +1552,38 @@ compare <- function(model1,
   }
   use_descend <- descend1
 
-  # Retrieve score and age from models if missing
-  if ((is.null(score) || is.null(age)) && isTaylor(model1)) {
-    raw_col <- attr(model1$data, "raw")
-    age_col <- attr(model1$data, "age")
-    if (is.null(age_col)) age_col <- attr(model1$data, "group")
-    if (!is.null(raw_col) && !is.null(age_col)) {
-      score <- model1$data[[raw_col]]
-      age   <- model1$data[[age_col]]
-      w_col <- attr(model1$data, "weights")
-      if (is.null(weights) && is.character(w_col) && w_col %in% colnames(model1$data)) {
-        weights <- model1$data[[w_col]]
+  extract_taylor_data <- function(m) {
+    raw_col <- attr(m$data, "raw")
+    age_col <- attr(m$data, "age")
+    if (!is.character(age_col) || length(age_col) != 1L) {
+      age_col <- attr(m$data, "group")
+    }
+    if (is.character(raw_col) && length(raw_col) == 1L && raw_col %in% colnames(m$data) &&
+        is.character(age_col) && length(age_col) == 1L && age_col %in% colnames(m$data)) {
+      w_col <- attr(m$data, "weights")
+      w_vec <- if (is.character(w_col) && length(w_col) == 1L && w_col %in% colnames(m$data)) {
+        m$data[[w_col]]
+      } else {
+        NULL
       }
+      return(list(age = m$data[[age_col]], score = m$data[[raw_col]], weights = w_vec))
+    }
+    NULL
+  }
+
+  if ((is.null(score) || is.null(age)) && isTaylor(model1)) {
+    td <- extract_taylor_data(model1)
+    if (!is.null(td)) {
+      age <- td$age; score <- td$score
+      if (is.null(weights)) weights <- td$weights
     }
   }
 
   if ((is.null(score) || is.null(age)) && isTaylor(model2)) {
-    raw_col <- attr(model2$data, "raw")
-    age_col <- attr(model2$data, "age")
-    if (is.null(age_col)) age_col <- attr(model2$data, "group")
-    if (!is.null(raw_col) && !is.null(age_col)) {
-      score <- model2$data[[raw_col]]
-      age   <- model2$data[[age_col]]
-      w_col <- attr(model2$data, "weights")
-      if (is.null(weights) && is.character(w_col) && w_col %in% colnames(model2$data)) {
-        weights <- model2$data[[w_col]]
-      }
+    td <- extract_taylor_data(model2)
+    if (!is.null(td)) {
+      age <- td$age; score <- td$score
+      if (is.null(weights)) weights <- td$weights
     }
   }
 
@@ -1568,7 +1603,6 @@ compare <- function(model1,
     }
   }
 
-  # Filter valid complete cases early (prevents NA in score from corrupting min/max clamping)
   if (!is.null(score) && !is.null(age)) {
     if (length(age) != length(score)) {
       stop("Length of 'age' and 'score' must be the same.")
@@ -1591,24 +1625,20 @@ compare <- function(model1,
 
   perc_names <- paste0("P", percentiles * 100)
 
-  # Quantile probabilities for a parametric model (inverted when descend = TRUE)
   model_q_probs <- function(model) {
     if (isTRUE(attr(model$result, "descend"))) 1 - percentiles else percentiles
   }
 
-  # Function to get predictions for beta-binomial models
   get_bb_predictions <- function(model, pred_ages) {
     q_probs <- model_q_probs(model)
-    if (inherits(model, "cnormBetaBinomial")) {
-      preds <- predictCoefficients(model, pred_ages)
+    preds <- if (inherits(model, "cnormBetaBinomial")) {
+      predictCoefficients(model, pred_ages)
     } else {
-      preds <- predictCoefficients2(model, pred_ages)
+      predictCoefficients2(model, pred_ages)
     }
 
     n_max <- attr(model$result, "max")
-    pred_matrix <- matrix(NA_real_,
-                          nrow = length(pred_ages),
-                          ncol = length(q_probs))
+    pred_matrix <- matrix(NA_real_, nrow = length(pred_ages), ncol = length(q_probs))
 
     if (discrete) {
       for (j in seq_along(pred_ages)) {
@@ -1621,72 +1651,51 @@ compare <- function(model1,
       }
     } else {
       for (i in seq_along(q_probs)) {
-        pred_matrix[, i] <- stats::qbeta(q_probs[i],
-                                         shape1 = preds$a,
-                                         shape2 = preds$b) * n_max
+        pred_matrix[, i] <- stats::qbeta(q_probs[i], shape1 = preds$a, shape2 = preds$b) * n_max
       }
     }
 
     pred_data <- data.frame(age = pred_ages, pred_matrix)
     names(pred_data)[-1] <- perc_names
-    return(pred_data)
+    pred_data
   }
 
-  # Function to get predictions for shash models
   get_shash_predictions <- function(model, pred_ages) {
     q_probs <- model_q_probs(model)
     preds <- predictCoefficients_shash(model, pred_ages)
 
-    pred_matrix <- matrix(NA_real_,
-                          nrow = length(pred_ages),
-                          ncol = length(q_probs))
+    pred_matrix <- matrix(NA_real_, nrow = length(pred_ages), ncol = length(q_probs))
     for (i in seq_along(q_probs)) {
-      pred_matrix[, i] <- qshash(
-        q_probs[i],
-        mu = preds$mu,
-        sigma = preds$sigma,
-        epsilon = preds$epsilon,
-        delta = preds$delta
-      )
+      pred_matrix[, i] <- qshash(q_probs[i], mu = preds$mu, sigma = preds$sigma,
+                                 epsilon = preds$epsilon, delta = preds$delta)
     }
 
     pred_data <- data.frame(age = pred_ages, pred_matrix)
     names(pred_data)[-1] <- perc_names
-    return(pred_data)
+    pred_data
   }
 
-  # Function to get predictions for normal models
   get_normal_predictions <- function(model, pred_ages) {
     q_probs <- model_q_probs(model)
     preds <- predictCoefficients_normal(model, pred_ages)
 
-    pred_matrix <- matrix(NA_real_,
-                          nrow = length(pred_ages),
-                          ncol = length(q_probs))
+    pred_matrix <- matrix(NA_real_, nrow = length(pred_ages), ncol = length(q_probs))
     for (i in seq_along(q_probs)) {
-      pred_matrix[, i] <- stats::qnorm(
-        q_probs[i],
-        mean = preds$mu,
-        sd = preds$sigma
-      )
+      pred_matrix[, i] <- stats::qnorm(q_probs[i], mean = preds$mu, sd = preds$sigma)
     }
 
     pred_data <- data.frame(age = pred_ages, pred_matrix)
     names(pred_data)[-1] <- perc_names
-    return(pred_data)
+    pred_data
   }
 
-  # Function to get predictions for CMP models
   get_cmp_predictions <- function(model, pred_ages) {
     q_probs <- model_q_probs(model)
     preds <- predictCoefficients_cmp(model, pred_ages)
     o <- cmp_opts(model)
     n_pts <- length(pred_ages)
 
-    pred_matrix <- matrix(NA_real_,
-                          nrow = n_pts,
-                          ncol = length(q_probs))
-
+    pred_matrix <- matrix(NA_real_, nrow = n_pts, ncol = length(q_probs))
     q_mid <- if (exists("cmp_quantile_mid", mode = "function")) {
       cmp_quantile_mid
     } else {
@@ -1697,47 +1706,41 @@ compare <- function(model1,
       p_val <- q_probs[i]
       if (discrete) {
         pred_matrix[, i] <- qcmp(
-          p_val,
-          mu = preds$mu,
-          nu = preds$nu,
+          p_val, mu = preds$mu, nu = preds$nu,
           max_score = if (is.null(o$max_score)) Inf else o$max_score
         )
       } else {
         pred_matrix[, i] <- q_mid(
-          rep(p_val, n_pts),
-          mu = preds$mu,
-          nu = preds$nu,
-          tol = o$tol,
-          max_terms = o$max_terms,
-          max_score = o$max_score
+          rep(p_val, n_pts), mu = preds$mu, nu = preds$nu,
+          tol = o$tol, max_terms = o$max_terms, max_score = o$max_score
         )
       }
     }
 
     pred_data <- data.frame(age = pred_ages, pred_matrix)
     names(pred_data)[-1] <- perc_names
-    return(pred_data)
+    pred_data
   }
 
-  # Function to get predictions for cnorm (Taylor) models
-  # Note: descend is already encoded in the Taylor polynomial coefficients
   get_cnorm_predictions <- function(model, pred_ages) {
     m <- model$model
-    T <- stats::qnorm(percentiles, m$scaleM, m$scaleSD)
+    T <- if (is.null(m$scaleM) || is.na(m$scaleM) ||
+             is.null(m$scaleSD) || is.na(m$scaleSD)) {
+      percentiles
+    } else {
+      stats::qnorm(percentiles, m$scaleM, m$scaleSD)
+    }
 
-    pred_matrix <- matrix(NA_real_,
-                          nrow = length(pred_ages),
-                          ncol = length(percentiles))
+    pred_matrix <- matrix(NA_real_, nrow = length(pred_ages), ncol = length(percentiles))
     for (i in seq_along(pred_ages)) {
       pred_matrix[i, ] <- predictRaw(T, pred_ages[i], m$coefficients)
     }
 
     pred_data <- data.frame(age = pred_ages, pred_matrix)
     names(pred_data)[-1] <- perc_names
-    return(pred_data)
+    pred_data
   }
 
-  # Unified prediction dispatcher
   get_model_predictions <- function(model, pred_ages) {
     if (isBeta(model)) {
       get_bb_predictions(model, pred_ages)
@@ -1754,16 +1757,12 @@ compare <- function(model1,
     }
   }
 
-  # Determine age range
   get_age_range <- function(model) {
     if (isParametric(model)) {
-      return(c(
-        attr(model$result, "ageMin"),
-        attr(model$result, "ageMax")
-      ))
+      c(attr(model$result, "ageMin"), attr(model$result, "ageMax"))
     } else if (isTaylor(model)) {
       m <- model$model
-      return(c(m$minA1, m$maxA1))
+      c(m$minA1, m$maxA1)
     } else {
       stop("Unsupported model class: ", paste(class(model), collapse = ", "))
     }
@@ -1771,7 +1770,6 @@ compare <- function(model1,
 
   range1 <- get_age_range(model1)
   range2 <- get_age_range(model2)
-
   pred_ages <- seq(min(range1[1], range2[1]), max(range1[2], range2[2]), length.out = 100)
 
   step1 <- (isBeta(model1) || isCMP(model1)) && isTRUE(discrete)
@@ -1780,27 +1778,18 @@ compare <- function(model1,
   plot_data1 <- get_model_predictions(model1, pred_ages)
   plot_data2 <- get_model_predictions(model2, pred_ages)
 
-  # Prepare plotting data
   plot_data_long <- rbind(
     do.call(rbind, lapply(2:ncol(plot_data1), function(i) {
-      data.frame(
-        age = plot_data1$age,
-        value = plot_data1[[i]],
-        percentile = names(plot_data1)[i],
-        model = "Model 1"
-      )
+      data.frame(age = plot_data1$age, value = plot_data1[[i]],
+                 percentile = names(plot_data1)[i], model = "Model 1")
     })),
     do.call(rbind, lapply(2:ncol(plot_data2), function(i) {
-      data.frame(
-        age = plot_data2$age,
-        value = plot_data2[[i]],
-        percentile = names(plot_data2)[i],
-        model = "Model 2"
-      )
+      data.frame(age = plot_data2$age, value = plot_data2[[i]],
+                 percentile = names(plot_data2)[i], model = "Model 2")
     }))
   )
 
-  if (!is.null(score) && length(score) > 0) {
+  if (!is.null(score) && length(score) > 0L) {
     min_sc <- min(score, na.rm = TRUE)
     max_sc <- max(score, na.rm = TRUE)
     plot_data_long$value <- pmin(pmax(plot_data_long$value, min_sc), max_sc)
@@ -1816,16 +1805,13 @@ compare <- function(model1,
       geom_step(
         data = dat,
         aes(x = .data$age, y = .data$value, color = .data$percentile),
-        direction = "mid",
-        linetype = lty,
-        linewidth = 0.6
+        direction = "mid", linetype = lty, linewidth = 0.6, na.rm = TRUE
       )
     } else {
       geom_line(
         data = dat,
         aes(x = .data$age, y = .data$value, color = .data$percentile),
-        linetype = lty,
-        linewidth = 0.6
+        linetype = lty, linewidth = 0.6, na.rm = TRUE
       )
     }
   }
@@ -1840,13 +1826,7 @@ compare <- function(model1,
       breaks = perc_names,
       labels = paste0(percentiles * 100, "%")
     ) +
-    labs(
-      title = title,
-      subtitle = subtitle,
-      x = "Age",
-      y = "Score",
-      color = "Percentile"
-    ) +
+    labs(title = title, subtitle = subtitle, x = "Age", y = "Score", color = "Percentile") +
     theme_minimal() +
     theme(
       plot.title = element_text(hjust = 0.5, size = 16, face = "bold"),
@@ -1862,87 +1842,55 @@ compare <- function(model1,
       panel.grid.minor = element_line(color = "gray95")
     )
 
-  # Information criteria
-  calc_ic <- function(m) {
-    c(AIC = stats::AIC(m), BIC = stats::BIC(m))
-  }
-
-  ic1 <- calc_ic(model1)
-  ic2 <- calc_ic(model2)
+  ic1 <- c(AIC = stats::AIC(model1), BIC = stats::BIC(model1))
+  ic2 <- c(AIC = stats::AIC(model2), BIC = stats::BIC(model2))
   AIC1 <- ic1["AIC"]; BIC1 <- ic1["BIC"]
   AIC2 <- ic2["AIC"]; BIC2 <- ic2["BIC"]
 
-  if (!is.null(score) && !is.null(age) && length(age) > 0) {
+  if (!is.null(score) && !is.null(age) && length(age) > 0L) {
     data <- data.frame(age = age, score = score)
     data$w <- if (!is.null(weights)) weights else rep(1, length(age))
 
-    # Age groups for manifest percentiles (capped at 30)
     data$group <- .cnorm_age_groups(age)
 
-    # Manifest percentiles using observation weights and direction
     q_manifest <- if (use_descend) 1 - percentiles else percentiles
-    percentile.actual <- as.data.frame(do.call("rbind", lapply(split(
-      data, data$group
-    ), function(df) {
+    percentile.actual <- as.data.frame(do.call("rbind", lapply(split(data, data$group), function(df) {
       c(age = stats::weighted.mean(df$age, w = df$w),
         weighted.quantile(df$score, probs = q_manifest, weights = df$w))
     })))
     colnames(percentile.actual) <- c("age", perc_names)
 
-    # Reshape manifest data
     manifest_data_long <- do.call(rbind, lapply(2:ncol(percentile.actual), function(i) {
-      data.frame(
-        age = percentile.actual$age,
-        value = percentile.actual[[i]],
-        percentile = names(percentile.actual)[i]
-      )
+      data.frame(age = percentile.actual$age, value = percentile.actual[[i]],
+                 percentile = names(percentile.actual)[i])
     }))
-
     manifest_data_long$percentile <- factor(manifest_data_long$percentile, levels = perc_names)
 
-    # Add manifest diamonds to plot
     p <- p + geom_point(
       data = manifest_data_long,
-      aes(
-        x = .data$age,
-        y = .data$value,
-        color = .data$percentile
-      ),
-      size = 2,
-      shape = 18
+      aes(x = .data$age, y = .data$value, color = .data$percentile),
+      size = 2, shape = 18, na.rm = TRUE
     )
 
-    # Group ranking with weights and direction
     data <- rankByGroup(
-      data,
-      raw     = "score",
-      group   = "group",
+      data, raw = "score", group = "group",
       weights = if (!is.null(weights)) "w" else NULL,
-      descend = use_descend,
-      silent  = TRUE
+      descend = use_descend, silent = TRUE
     )
     data$normValue <- 10 * (data$normValue - attributes(data)$scaleMean) / attributes(data)$scaleSD
 
-    # Helper for fitted values
     get_fitted <- function(m) {
       if (isTaylor(m)) {
-        fit <- predictNorm(data$score, data$age, m,
-                           minNorm = m$model$minL1, maxNorm = m$model$maxL1)
-        10 * (fit - attributes(m$data)$scaleMean) / attributes(m$data)$scaleSD
+        10 * stats::predict(m, age = data$age, score = data$score,
+                            type = "z", minNorm = m$model$minL1, maxNorm = m$model$maxL1)
       } else {
-        fit <- predict(m, age = data$age, score = data$score)
-        scM  <- attr(m$result, "scaleMean")
-        scSD <- attr(m$result, "scaleSD")
-        if (is.null(scM) || !is.finite(scM))  scM  <- 50
-        if (is.null(scSD) || !is.finite(scSD)) scSD <- 10
-        10 * (fit - scM) / scSD
+        10 * stats::predict(m, age = data$age, score = data$score, type = "z")
       }
     }
 
     data$fitted1 <- get_fitted(model1)
     data$fitted2 <- get_fitted(model2)
 
-    # --- Weighted statistical helpers for fit metrics ---
     w_mean <- function(x, w) {
       ok <- is.finite(x) & is.finite(w) & (w > 0)
       if (!any(ok)) return(NA_real_)
@@ -1962,16 +1910,12 @@ compare <- function(model1,
       if (var_x > 0 && var_y > 0) (cov_xy / sqrt(var_x * var_y))^2 else NA_real_
     }
 
-    # Fully weighted fit statistics
     R2a <- w_cor2(data$fitted1, data$normValue, data$w)
     R2b <- w_cor2(data$fitted2, data$normValue, data$w)
-
     bias1 <- w_mean(data$fitted1 - data$normValue, data$w)
     bias2 <- w_mean(data$fitted2 - data$normValue, data$w)
-
     RMSE1 <- sqrt(w_mean((data$fitted1 - data$normValue)^2, data$w))
     RMSE2 <- sqrt(w_mean((data$fitted2 - data$normValue)^2, data$w))
-
     MAD1 <- w_mean(abs(data$fitted1 - data$normValue), data$w)
     MAD2 <- w_mean(abs(data$fitted2 - data$normValue), data$w)
 
@@ -1979,16 +1923,8 @@ compare <- function(model1,
       Metric = c("R2", "Bias", "RMSE", "MAD", "AIC", "BIC"),
       Model1 = c(R2a, bias1, RMSE1, MAD1, AIC1, BIC1),
       Model2 = c(R2b, bias2, RMSE2, MAD2, AIC2, BIC2),
-      Difference = c(
-        R2b - R2a,
-        bias2 - bias1,
-        RMSE2 - RMSE1,
-        MAD2 - MAD1,
-        AIC2 - AIC1,
-        BIC2 - BIC1
-      )
+      Difference = c(R2b - R2a, bias2 - bias1, RMSE2 - RMSE1, MAD2 - MAD1, AIC2 - AIC1, BIC2 - BIC1)
     )
-
     fit_table[, 2:4] <- round(fit_table[, 2:4], 4)
 
     cat("\nModel Comparison Summary:\n")
@@ -2005,7 +1941,6 @@ compare <- function(model1,
       Model2 = c(AIC2, BIC2),
       Difference = c(AIC2 - AIC1, BIC2 - BIC1)
     )
-
     fit_table[, 2:4] <- round(fit_table[, 2:4], 4)
 
     cat("\nModel Comparison Summary:\n")
@@ -2015,5 +1950,5 @@ compare <- function(model1,
     cat("      AIC and BIC should only be used when comparing models of the same type.\n")
   }
 
-  return(p)
+  p
 }

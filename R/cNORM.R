@@ -427,12 +427,12 @@ cNORM.GUI2 <- function(launch.browser = TRUE) {
 #' @param weights Optional numeric vector of case weights (or unquoted/quoted column
 #'   name inside \code{data} when using \code{formula}) for post-stratification.
 #' @param scale Type of norm scale, either \code{"T"} (default), \code{"IQ"},
-#'   \code{"z"}, or \code{"percentile"} (= no transformation, \code{family = "poly"} /
-#'   \code{"betabinomial"}); a numeric vector of length 2 specifying mean and SD can
-#'   also be provided, e.g., \code{c(10, 3)} for Wechsler scale index points.
-#' @param descend If \code{TRUE}, inverts the ranking order so that higher raw scores
-#'   receive lower norm scores (e.g., for error scores). Currently supported for
-#'   \code{family = "poly"}.
+#'   \code{"z"}, or \code{"percentile"}; a numeric vector of length 2 specifying
+#'   mean and SD can also be provided, e.g., \code{c(10, 3)} for Wechsler scale
+#'   index points.
+#' @param descend If \code{TRUE}, inverts the ranking / percentile direction so that
+#'   lower raw scores receive higher norm scores (e.g., error counts, symptom counts,
+#'   or reaction times). Supported across all model families.
 #' @param autoselect Logical; for parametric families, if \code{TRUE}, runs
 #'   BIC-based automatic degree selection (\code{\link{autoselect.betabinomial}},
 #'   \code{\link{autoselect.normal}}, \code{\link{autoselect.cmp}}, or
@@ -467,9 +467,6 @@ cNORM.GUI2 <- function(launch.browser = TRUE) {
 #'   \code{max_terms}, \code{tol} for \code{"cmp"}/\code{"poisson"}; \code{mu_degree},
 #'   \code{sigma_degree} for \code{"normal"}; \code{control}, or grid limits such as
 #'   \code{max_mu}, \code{parallel}, \code{n_cores} when \code{autoselect = TRUE}).
-#' @param descend If \code{TRUE}, inverts the ranking / percentile direction so that
-#'   lower raw scores receive higher norm scores (e.g., error counts, symptom counts,
-#'   or reaction times). Supported across all model families.
 #' @return A fitted model object carrying both its family-specific S3 class
 #'   (\code{"cnorm"}, \code{"cnormBetaBinomial"}, \code{"cnormBetaBinomial2"},
 #'   \code{"cnormNormal"}, \code{"cnormCMP"}, or \code{"cnormShash"}) and the

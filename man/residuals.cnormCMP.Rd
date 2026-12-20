@@ -8,7 +8,7 @@
   object,
   age = NULL,
   score = NULL,
-  type = c("quantile", "z"),
+  type = c("quantile", "z", "response"),
   seed = NULL,
   ...
 )
@@ -20,7 +20,9 @@
 
 \item{score}{Optional numeric vector of raw scores (defaults to \code{object$data$score}).}
 
-\item{type}{\code{"quantile"} (randomized, default) or \code{"z"} (mid-p).}
+\item{type}{\code{"quantile"} (randomized quantile residuals, default),
+\code{"z"} (deterministic mid-p z-scores), or \code{"response"}
+(\code{score} minus conditional expected count \eqn{E[Y \mid \text{age}]}).}
 
 \item{seed}{Optional RNG seed for randomized quantile residuals.}
 
@@ -30,9 +32,9 @@
 A numeric vector of residuals.
 }
 \description{
-Computes residuals on the z-scale for a diagnostic check of the fitted model.
-When \code{age} and \code{score} are omitted, stored training data
-(\code{object$data}) are used automatically.
+Computes diagnostic residuals for a fitted CMP model. When \code{age} and
+\code{score} are omitted, stored training data (\code{object$data}) are used
+automatically.
 }
 \references{
 Dunn, P. K., & Smyth, G. K. (1996). Randomized quantile residuals.
