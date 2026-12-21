@@ -279,8 +279,10 @@ wquantile.generic <- function(x, probs, cdf.gen, weights = NULL) {
   }
 
   n <- length(x)
-  if (any(is.na(weights)))
+  if (any(is.na(weights))){
     weights <- rep(1 / n, n)
+    warning("NAs found in weights vector. Using equal weights instead.")
+  }
   nw <- sum(weights) / max(weights)
 
   indexes <- order(x)

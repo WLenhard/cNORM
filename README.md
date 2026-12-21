@@ -230,11 +230,12 @@ library(cNORM)
 # skewness 'epsilon_degree' and tail weight 'delta_degree'.
 model.shash <- cnorm(raw ~ age, data = ppvt, family = "shash")
 
-# Note: For a simple normal distribution, use cnorm.normal() instead of
-# cnorm.shash() (which corresponds to epsilon = 0 and delta = 1). The cnormNormal
-# family functions parallel those of SHASH and produce sparser models with fewer
-# parameters, but their fit is less close to the data.
-# Possible adjustments are location 'mu_degree' and scale 'sigma_degree'.
+# Note: For a simple normal distribution, use cnorm(raw ~ age, data = ppvt, 
+# family = "normal") (which corresponds to epsilon = 0 and delta = 1 in the 
+# shash family). The cnormNormal family functions parallel those of SHASH 
+# and produce sparser models with fewer parameters, but their fit is less 
+# close to the data. Possible adjustments are location 'mu_degree' and 
+# scale 'sigma_degree'.
 model.norm <- cnorm(raw ~ age, data = ppvt, family = "normal")
 
 # Alternative: select the degrees by BIC
