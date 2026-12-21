@@ -220,8 +220,7 @@ predictRaw <-
                               monotonuous = TRUE,
                               CI = .9,
                               reliability = NULL,
-                              pretty = TRUE,
-                              ...) {
+                              pretty = TRUE) {
   if (!is.null(start) && is.null(minRaw)) minRaw <- start
   if (!is.null(end)   && is.null(maxRaw)) maxRaw <- end
 
@@ -267,35 +266,29 @@ predictRaw <-
   if (is.null(step) || is.na(step)) {
     step <- if (is_perc_scale) 0.01 else model$scaleSD / 10
   }
+  if (!is.numeric(step) || length(step) != 1L || !is.finite(step) || step <= 0) {
+    stop("'step' must be a single positive number.")
+  }
+  if (minNorm > maxNorm) {
+    stop("'minNorm' must be less than or equal to 'maxNorm'.")
+  }
 
   if (is.null(minRaw) || is.na(minRaw)) minRaw <- model$minRaw
   if (is.null(maxRaw) || is.na(maxRaw)) maxRaw <- model$maxRaw
 
+  norm_seq <- if (minNorm == maxNorm) minNorm else seq(from = minNorm, to = maxNorm, by = step)
   tables <- vector("list", length(A))
 
   for (x in seq_along(A)) {
-    maxn <- maxNorm
-    minn <- minNorm
-    n_steps <- floor((maxn - minn) / step) + 1L
-    norm <- vector("list", n_steps)
-    raw  <- vector("list", n_steps)
-    i <- 1L
+    raw_vals <- predictRaw(
+      norm_seq,
+      A[[x]],
+      model$coefficients,
+      minRaw = minRaw,
+      maxRaw = maxRaw
+    )
 
-    while (i <= n_steps) {
-      r <- predictRaw(minn,
-                      A[[x]],
-                      model$coefficients,
-                      minRaw = minRaw,
-                      maxRaw = maxRaw)
-
-      norm[[i]] <- minn
-      raw[[i]]  <- r
-
-      minn <- minn + step
-      i    <- i + 1L
-    }
-
-    normTable <- do.call(rbind, Map(data.frame, norm = norm, raw = raw))
+    normTable <- data.frame(norm = norm_seq, raw = as.numeric(raw_vals))
 
     if (!is_perc_scale) {
       normTable$percentile <- pnorm((normTable$norm - model$scaleM) / model$scaleSD) * 100
@@ -344,8 +337,8 @@ predictRaw <-
 #' @param model The regression model or a cnorm object
 #' @param minRaw The lower bound of the raw score range
 #' @param maxRaw The upper bound of the raw score range
-#' @param minNorm Clipping parameter for the lower bound of norm scores (default 25)
-#' @param maxNorm Clipping parameter for the upper bound of norm scores (default 25)
+#' @param minNorm Clipping parameter for the lower bound of norm scores (default: model$minL1)
+#' @param maxNorm Clipping parameter for the upper bound of norm scores (default: model$maxL1)
 #' @param step Stepping parameter for the raw scores (default 1)
 #' @param monotonuous corrects for decreasing norm scores in case of model inconsistencies (default)
 #' @param CI confidence coefficient, ranging from 0 to 1, default .9
@@ -405,6 +398,9 @@ rawTable <- function(A,
   if (is.null(step) || is.na(step)) {
     step <- 1
   }
+  if (!is.numeric(step) || length(step) != 1L || !is.finite(step) || step <= 0) {
+    stop("'step' must be a single positive number.")
+  }
 
   if (is.null(model)) {
     stop("No model specified")
@@ -426,6 +422,10 @@ rawTable <- function(A,
     maxRaw <- model$maxRaw
   }
 
+  if (minRaw > maxRaw) {
+    stop("'minRaw' must be less than or equal to 'maxRaw'.")
+  }
+
   if (is.null(CI) || is.na(CI)) {
     reliability <- NULL
   } else if (CI > .99999 || CI < .00001) {
@@ -445,25 +445,12 @@ rawTable <- function(A,
   is_perc_scale <- is.null(model$scaleM) || is.na(model$scaleM) ||
     is.null(model$scaleSD) || is.na(model$scaleSD)
 
+  raw_seq <- if (minRaw == maxRaw) minRaw else seq(from = minRaw, to = maxRaw, by = step)
   tables <- vector("list", length(A))
 
   for (x in seq_along(A)) {
-    maxr <- maxRaw
-    minr <- minRaw
-    n_steps <- floor((maxr - minr) / step) + 1L
-    norm <- vector("list", n_steps)
-    raw  <- vector("list", n_steps)
-    i <- 0L
-    while (minr <= maxr) {
-      i <- i + 1L
-      n <- predictNorm(minr, A[[x]], model, minNorm, maxNorm)
-      norm[[i]] <- n
-      raw[[i]]  <- minr
-
-      minr <- minr + step
-    }
-
-    table <- do.call(rbind, Map(data.frame, raw = raw, norm = norm))
+    norm_vals <- predictNorm(raw_seq, A[[x]], model, minNorm, maxNorm, silent = TRUE)
+    table <- data.frame(raw = raw_seq, norm = as.numeric(norm_vals))
 
     if (!is_perc_scale) {
       table$percentile <- pnorm((table$norm - model$scaleM) / model$scaleSD) * 100
@@ -506,6 +493,7 @@ rawTable <- function(A,
   if (length(A) == 1L) tables[[1L]] else tables
 }
 
+
 #' Create a table based on first order derivative of the regression model for specific age
 #'
 #' In order to check model assumptions, a table of the first order derivative of the model
@@ -529,43 +517,42 @@ rawTable <- function(A,
 #'
 #' @family predict
 #' @export
-derivationTable <-
-  function(A,
-           model,
-           minNorm = NULL,
-           maxNorm = NULL,
-           step = 0.1) {
-    if (isTaylor(model)) {
-      model <- model$model
-    } else if (!inherits(model, "cnormModel")) {
-      stop("Please provide a cnorm object.")
-    }
-
-    if (is.null(minNorm)) {
-      minNorm <- model$minL1
-    }
-
-    if (is.null(maxNorm)) {
-      maxNorm <- model$maxL1
-    }
-
-    n_steps <- floor((maxNorm - minNorm) / step) + 1L
-    norm <- vector("list", n_steps)
-    raw  <- vector("list", n_steps)
-    i <- 0L
-    coeff <- derive(model)
-    while (minNorm <= maxNorm) {
-      i <- i + 1L
-      r <- predictRaw(minNorm, A, coeff)
-
-      norm[[i]] <- minNorm
-      raw[[i]]  <- r
-
-      minNorm <- minNorm + step
-    }
-    normTable <- do.call(rbind, Map(data.frame, norm = norm, raw = raw))
-    return(normTable)
+derivationTable <- function(A,
+                            model,
+                            minNorm = NULL,
+                            maxNorm = NULL,
+                            step = 0.1) {
+  if (isTaylor(model)) {
+    model <- model$model
+  } else if (!inherits(model, "cnormModel")) {
+    stop("Please provide a cnorm object.")
   }
+
+  if (is.null(minNorm)) {
+    minNorm <- model$minL1
+  }
+
+  if (is.null(maxNorm)) {
+    maxNorm <- model$maxL1
+  }
+
+  if (!is.numeric(step) || length(step) != 1L || !is.finite(step) || step <= 0) {
+    stop("'step' must be a single positive number.")
+  }
+  if (minNorm > maxNorm) {
+    stop("'minNorm' must be less than or equal to 'maxNorm'.")
+  }
+
+  norm_seq <- if (minNorm == maxNorm) minNorm else seq(from = minNorm, to = maxNorm, by = step)
+  coeff <- derive(model)
+  raw_vals <- if (length(coeff) == 0L) {
+    rep(0, length(norm_seq))
+  } else {
+    as.numeric(predictRaw(norm_seq, A, coeff))
+  }
+
+  data.frame(norm = norm_seq, raw = raw_vals)
+}
 
 
 #' Retrieve norm value for raw score at a specific age

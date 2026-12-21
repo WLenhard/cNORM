@@ -2,7 +2,7 @@
 % Please edit documentation in R/utilities.R
 \name{weighted.quantile.inflation}
 \alias{weighted.quantile.inflation}
-\title{Weighted quantile estimator through case inflation}
+\title{Weighted quantile estimator through case inflation (Deprecated)}
 \usage{
 weighted.quantile.inflation(
   x,
@@ -13,23 +13,35 @@ weighted.quantile.inflation(
 )
 }
 \arguments{
-\item{x}{A numerical vector}
+\item{x}{A numerical vector.}
 
-\item{probs}{Numerical vector of quantiles}
+\item{probs}{Numerical vector of quantiles.}
 
-\item{weights}{A numerical vector with weights; should have the same length as x.
-If no weights are provided (NULL), falls back to the base quantile function (type 7).}
+\item{weights}{A numerical vector with weights; should have the same length
+as \code{x}. If no weights are provided (\code{NULL}), falls back to the
+base quantile function (type 7).}
 
-\item{degree}{Power parameter for case inflation (default = 3, equaling factor 1000).}
+\item{degree}{Power parameter for case inflation (default = 3, equaling
+factor 1000).}
 
-\item{cutoff}{Stop criterion for the sum of standardized weights to switch to Harrell-Davis,
-default = 10000000.}
+\item{cutoff}{Stop criterion for the sum of standardized weights to switch
+to Harrell-Davis, default = 10000000.}
 }
 \value{
 The quantiles.
 }
 \description{
-Applies weighted ranking numerically by inflating cases according to weight. This function
-will be resource intensive if inflated cases get too high, in which case it switches
-to the parametric Harrell-Davis estimator.
+**Deprecated as of cNORM 4.0.0.** Please use
+\code{\link{weighted.quantile}} (with the default
+\code{type = "Harrell-Davis"}) or
+\code{\link{weighted.quantile.harrell.davis}} instead.
+
+Applies weighted ranking numerically by inflating cases according to weight.
+This function will be resource intensive if inflated cases get too high, in
+which case it switches to the parametric Harrell-Davis estimator.
 }
+\seealso{
+\code{\link{weighted.quantile}},
+  \code{\link{weighted.quantile.harrell.davis}}
+}
+\keyword{internal}

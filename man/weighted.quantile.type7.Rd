@@ -2,22 +2,34 @@
 % Please edit documentation in R/utilities.R
 \name{weighted.quantile.type7}
 \alias{weighted.quantile.type7}
-\title{Weighted type7 quantile estimator}
+\title{Weighted type7 quantile estimator (Deprecated)}
 \usage{
 weighted.quantile.type7(x, probs, weights = NULL)
 }
 \arguments{
-\item{x}{A numerical vector}
+\item{x}{A numerical vector.}
 
-\item{probs}{Numerical vector of quantiles}
+\item{probs}{Numerical vector of quantiles.}
 
-\item{weights}{A numerical vector with weights; should have the same length as x.
-If no weights are provided (NULL), it falls back to the base quantile function, type 7}
+\item{weights}{A numerical vector with weights; should have the same length
+as \code{x}. If no weights are provided (\code{NULL}), it falls back to
+the base quantile function, type 7.}
 }
 \value{
-the quantiles
+The quantiles.
 }
 \description{
-Computes weighted quantiles; code from Andrey Akinshin (2023) "Weighted quantile estimators" arXiv:2304.07265 [stat.ME]
-Code made available via the CC BY-NC-SA 4.0 license
+**Deprecated as of cNORM 4.0.0.** Please use
+\code{\link{weighted.quantile}} (with the default
+\code{type = "Harrell-Davis"}) or
+\code{\link{weighted.quantile.harrell.davis}} instead.
+
+Computes weighted quantiles; code from Andrey Akinshin (2023)
+"Weighted quantile estimators" arXiv:2304.07265 \[stat.ME\].
+Code made available via the CC BY-NC-SA 4.0 license.
 }
+\seealso{
+\code{\link{weighted.quantile}},
+  \code{\link{weighted.quantile.harrell.davis}}
+}
+\keyword{internal}

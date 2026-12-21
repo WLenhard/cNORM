@@ -89,14 +89,11 @@ weighted.rank <- function(x, weights = NULL) {
 #'
 #' @param x A numerical vector
 #' @param probs Numerical vector of quantiles
-#' @param type Type of estimator, can either be \code{"Harrell-Davis"} (default; using a beta function to
-#' approximate the weighted percentiles, Harrell & Davis, 1982), \code{"inflation"}, or \code{"Type7"}
-#' (Hyndman & Fan, 1996), an adaption of the generic quantile function in R including weighting.
-#' The inflation procedure is essentially a numerical, non-parametric solution that gives the same
-#' results as Harrell-Davis. It requires less resources with small datasets and always finds a
-#' solution (e. g. 1000 cases with weights between 1 and 10). If it becomes too resource intense,
-#' it switches to Harrell-Davis automatically. Harrell-Davis and Type7 code is based on the work
-#' of Akinshin (2023).
+#' @param type Type of estimator: \code{"Harrell-Davis"} (default; using a beta
+#'   function to approximate the weighted percentiles, Harrell & Davis, 1982).
+#'   The legacy options \code{"inflation"} and \code{"Type7"} (Hyndman & Fan,
+#'   1996) are deprecated as of cNORM 4.0.0 and will be removed in a future
+#'   release.
 #' @param weights A numerical vector with weights; should have the same length as x
 #' @references
 #' \enumerate{
@@ -104,7 +101,7 @@ weighted.rank <- function(x, weights = NULL) {
 #'   \item Hyndman, R. J. & Fan, Y. (1996). Sample quantiles in statistical packages, American Statistician 50, 361–365.
 #'   \item Akinshin, A. (2023). Weighted quantile estimators arXiv:2304.07265 [stat.ME]
 #' }
-#' @seealso weighted.quantile.inflation, weighted.quantile.harrell.davis, weighted.quantile.type7
+#' @seealso \code{\link{weighted.quantile.harrell.davis}}
 #' @return the weighted quantiles
 #' @export
 weighted.quantile <- function(x,
@@ -122,40 +119,69 @@ weighted.quantile <- function(x,
   }
 }
 
-#' Weighted quantile estimator through case inflation
+#' Weighted quantile estimator through case inflation (Deprecated)
 #'
-#' Applies weighted ranking numerically by inflating cases according to weight. This function
-#' will be resource intensive if inflated cases get too high, in which case it switches
-#' to the parametric Harrell-Davis estimator.
+#' @description
+#' **Deprecated as of cNORM 4.0.0.** Please use
+#' \code{\link{weighted.quantile}} (with the default
+#' \code{type = "Harrell-Davis"}) or
+#' \code{\link{weighted.quantile.harrell.davis}} instead.
 #'
-#' @param x A numerical vector
-#' @param probs Numerical vector of quantiles
-#' @param weights A numerical vector with weights; should have the same length as x.
-#'   If no weights are provided (NULL), falls back to the base quantile function (type 7).
-#' @param degree Power parameter for case inflation (default = 3, equaling factor 1000).
-#' @param cutoff Stop criterion for the sum of standardized weights to switch to Harrell-Davis,
-#'   default = 10000000.
+#' Applies weighted ranking numerically by inflating cases according to weight.
+#' This function will be resource intensive if inflated cases get too high, in
+#' which case it switches to the parametric Harrell-Davis estimator.
+#'
+#' @param x A numerical vector.
+#' @param probs Numerical vector of quantiles.
+#' @param weights A numerical vector with weights; should have the same length
+#'   as \code{x}. If no weights are provided (\code{NULL}), falls back to the
+#'   base quantile function (type 7).
+#' @param degree Power parameter for case inflation (default = 3, equaling
+#'   factor 1000).
+#' @param cutoff Stop criterion for the sum of standardized weights to switch
+#'   to Harrell-Davis, default = 10000000.
 #' @return The quantiles.
+#' @seealso \code{\link{weighted.quantile}},
+#'   \code{\link{weighted.quantile.harrell.davis}}
+#' @keywords internal
 #' @export
 weighted.quantile.inflation <- function(x,
                                         probs,
                                         weights = NULL,
                                         degree = 3,
                                         cutoff = 10000000) {
+  .Deprecated(
+    new = "weighted.quantile.harrell.davis",
+    package = "cNORM",
+    msg = paste(
+      "'weighted.quantile.inflation()' is deprecated and will be removed in a future release.",
+      "Please use 'weighted.quantile()' (default Harrell-Davis estimator) instead."
+    )
+  )
+
   if (is.null(weights)) {
     return(quantile(x, probs = probs))
   }
+  if (length(x) != length(weights)) {
+    stop("x and weights must have the same length.")
+  }
+  if (any(!is.finite(weights)) || any(weights <= 0)) {
+    stop("weights must be finite positive non-zero values.")
+  }
 
-  w <- as.integer(round(weights / min(weights) * (10^degree), digits = 0))
+  w_num <- round(weights / min(weights) * (10^degree), digits = 0)
 
-  if (sum(as.numeric(w)) > cutoff) {
+  if (any(!is.finite(w_num)) ||
+      sum(w_num) > cutoff ||
+      max(w_num) >= .Machine$integer.max) {
     message("Inflation too intense - switching to Harrell-Davis estimator.")
     return(weighted.quantile.harrell.davis(x, probs, weights))
   }
 
-  data <- rep(x, times = w + 1L)
+  data <- rep(x, times = pmax(as.integer(w_num), 1L))
   quantile(data, probs = probs)
 }
+
 
 #' Null-coalescing operator for R >= 4.0.0 compatibility
 #' @keywords internal
@@ -198,19 +224,38 @@ weighted.quantile.harrell.davis <- function(x, probs, weights = NULL) {
 }
 
 
-#' Weighted type7 quantile estimator
+#' Weighted type7 quantile estimator (Deprecated)
 #'
-#' Computes weighted quantiles; code from Andrey Akinshin (2023) "Weighted quantile estimators" arXiv:2304.07265 [stat.ME]
-#' Code made available via the CC BY-NC-SA 4.0 license
+#' @description
+#' **Deprecated as of cNORM 4.0.0.** Please use
+#' \code{\link{weighted.quantile}} (with the default
+#' \code{type = "Harrell-Davis"}) or
+#' \code{\link{weighted.quantile.harrell.davis}} instead.
 #'
-#' @param x A numerical vector
-#' @param probs Numerical vector of quantiles
-#' @param weights A numerical vector with weights; should have the same length as x.
-#' If no weights are provided (NULL), it falls back to the base quantile function, type 7
+#' Computes weighted quantiles; code from Andrey Akinshin (2023)
+#' "Weighted quantile estimators" arXiv:2304.07265 \[stat.ME\].
+#' Code made available via the CC BY-NC-SA 4.0 license.
 #'
-#' @return the quantiles
+#' @param x A numerical vector.
+#' @param probs Numerical vector of quantiles.
+#' @param weights A numerical vector with weights; should have the same length
+#'   as \code{x}. If no weights are provided (\code{NULL}), it falls back to
+#'   the base quantile function, type 7.
+#' @return The quantiles.
+#' @seealso \code{\link{weighted.quantile}},
+#'   \code{\link{weighted.quantile.harrell.davis}}
+#' @keywords internal
 #' @export
 weighted.quantile.type7 <- function(x, probs, weights = NULL) {
+  .Deprecated(
+    new = "weighted.quantile.harrell.davis",
+    package = "cNORM",
+    msg = paste(
+      "'weighted.quantile.type7()' is deprecated and will be removed in a future release.",
+      "Please use 'weighted.quantile()' (default Harrell-Davis estimator) instead."
+    )
+  )
+
   if (is.null(weights)) {
     return(quantile(x, probs = probs))
   }

@@ -110,53 +110,27 @@ cnorm.cmp <- function(age,
                       max_score = NULL,
                       start = NULL,
                       descend = FALSE) {
-  # ---- Input validation -------------------------------------------------
-  if (!is.numeric(age) || !is.numeric(score)) {
-    stop("'age' and 'score' must be numeric vectors.")
-  }
-  if (length(age) != length(score)) {
-    stop("Length of 'age' and 'score' must be the same.")
-  }
-
-  # Remove observations with non-positive weights
-  if (!is.null(weights)) {
-
-    keep <- .cnorm_weight_keep(weights)
-
-    age     <- age[keep]
-    score   <- score[keep]
-    weights <- weights[keep]
-
-    if (length(age) == 0L) {
-      stop(
-        "No observations remain after removing cases with non-positive weights.",
-        call. = FALSE
-      )
-    }
-  }
-
-  if (!is.null(weights)) {
-    if (!is.numeric(weights)) stop("'weights' must be a numeric vector.")
-    if (length(weights) != length(age)) {
-      stop("Length of 'weights' must match length of 'age' and 'score'.")
-    }
-  }
+  # ---- CMP-specific parameter validation ----------------------------------
   if (!is.numeric(mu_degree) || length(mu_degree) != 1L || !is.finite(mu_degree) ||
       mu_degree < 1 || mu_degree != round(mu_degree)) {
     stop("'mu_degree' must be a positive integer.")
   }
-  if (!is.null(nu_degree) &&
-      (!is.numeric(nu_degree) || length(nu_degree) != 1L || !is.finite(nu_degree) ||
-       nu_degree < 0 || nu_degree != round(nu_degree))) {
-    stop("'nu_degree' must be NULL (fixed nu) or a non-negative integer (0 = constant nu).")
+  mu_degree <- as.integer(mu_degree)
+
+  if (!is.null(nu_degree)) {
+    if (!is.numeric(nu_degree) || length(nu_degree) != 1L || !is.finite(nu_degree) ||
+        nu_degree < 0 || nu_degree != round(nu_degree)) {
+      stop("'nu_degree' must be NULL (fixed nu) or a non-negative integer (0 = constant nu).")
+    }
+    nu_degree <- as.integer(nu_degree)
   }
+
   if (!is.numeric(nu) || length(nu) != 1L || !is.finite(nu) || nu <= 0) {
     stop("'nu' must be a single positive number.")
   }
   if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) || tol <= 0 || tol >= 1) {
     stop("'tol' must be a single number in (0, 1).")
   }
-
 
   max_score <- cmp_check_max_score(max_score)
 
@@ -168,33 +142,19 @@ cnorm.cmp <- function(age,
   scaleM  <- sc$M
   scaleSD <- sc$SD
 
-  # Prepare vectors
-  vectors_to_check <- list(age = age, score = score)
-  if (!is.null(weights)) vectors_to_check$weights <- weights
-
-  needs_filtering <- any(vapply(vectors_to_check, function(x) any(!is.finite(x)), logical(1)))
-  if (needs_filtering) {
-    message("Vector(s) contained non-finite values (NA, NaN, Inf). These cases will be removed.")
-    tmp <- do.call(filter_complete, vectors_to_check)
-    age   <- tmp[[1L]]
-    score <- tmp[[2L]]
-    if (!is.null(weights)) weights <- tmp[[3L]]
-  }
-
-  # The CMP model is a model for counts
-  if (any(score < 0)) {
-    stop("'score' contains negative values. The CMP model requires non-negative integer counts.")
-  }
-  if (any(abs(score - round(score)) > 1e-8)) {
-    stop("'score' contains non-integer values. The CMP model requires integer counts. ",
-         "For continuous raw scores, consider cnorm.shash().")
-  }
-  score <- round(score)
-
-  if (!is.null(weights)) {
-    if (any(weights < 0)) stop("'weights' must be non-negative.")
-    if (sum(weights) <= 0) stop("'weights' must have a positive sum.")
-  }
+  # ---- Shared validation, filtering & mean-1 weight normalization ---------
+  k_max <- max(mu_degree, if (is.null(nu_degree)) 0L else nu_degree)
+  cleaned <- .cnorm_prepare_parametric(
+    age          = age,
+    score        = score,
+    weights      = weights,
+    integer_only = TRUE,
+    non_negative = TRUE,
+    max_degree   = k_max
+  )
+  age     <- cleaned$age
+  score   <- cleaned$score
+  weights <- cleaned$weights
 
   if (is.null(max_score)) {
     message("'max_score' not set. Assuming positively unbounded (open-ended) range of score values. Please set 'max_score' if there is an upper limit.")
@@ -204,26 +164,13 @@ cnorm.cmp <- function(age,
          ", max_score: ", max_score, ").")
   }
 
-  # Guard against degenerate input (zero/undefined variance)
-  if (length(score) < 2L || !is.finite(stats::sd(score)) || stats::sd(score) <= 0) {
-    stop("'score' has zero or undefined variance. The model cannot be fitted.")
-  }
-  age_sd <- stats::sd(age)
-  if (!is.finite(age_sd) || age_sd <= 0) {
-    stop("'age' has zero or undefined variance. The model cannot be fitted.")
-  }
-  k_max <- max(mu_degree, if (is.null(nu_degree)) 0 else nu_degree)
-  if (length(unique(age)) <= k_max) {
-    stop("Too few distinct age values (", length(unique(age)), ") for a polynomial of degree ",
-         k_max, ". Reduce 'mu_degree' / 'nu_degree'.")
-  }
-
   if (is.null(max_terms)) {
     max_terms <- max(2000L, as.integer(ceiling(20 * max(score))))
   }
 
   # ---- Standardize age ----------------------------------------------------
   age_mean <- mean(age)
+  age_sd   <- stats::sd(age)
   age_std  <- (age - age_mean) / age_sd
 
   # ---- Design matrices in an orthogonalized (QR) basis --------------------
@@ -361,9 +308,6 @@ cnorm.cmp <- function(age,
   attr(result, "max_abs_gradient") <- if (all(is.na(grad_final))) NA_real_ else max(abs(grad_final), na.rm = TRUE)
   attr(result, "hessian_cond")     <- bt$hessian_cond
 
-  fit_data <- data.frame(age = age, score = score)
-  if (!is.null(weights)) fit_data$weights <- weights
-
   model <- list(
     mu_est    = mu_est,
     nu_est    = nu_est,
@@ -375,7 +319,7 @@ cnorm.cmp <- function(age,
     at_bound  = nu_at_bound,
     descend   = isTRUE(descend),
     vcov      = vcov_raw,
-    data      = fit_data,
+    data      = cleaned$data,
     result    = result
   )
   class(model) <- c("cnormCMP", "cnormFit")
@@ -977,7 +921,6 @@ residuals.cnormCMP <- function(object, age = NULL, score = NULL,
   if (is.null(age) || is.null(score)) stop("Both 'age' and 'score' must be provided.")
   if (!is.numeric(age) || !is.numeric(score)) stop("'age' and 'score' must be numeric vectors.")
   if (length(age) != length(score)) stop("The lengths of 'age' and 'score' must be the same.")
-  score <- round(score)
 
   pr <- predictCoefficients_cmp(object, age)
   o  <- cmp_opts(object)
@@ -991,16 +934,33 @@ residuals.cnormCMP <- function(object, age = NULL, score = NULL,
     return(as.numeric(score - ey))
   }
 
-  cp <- cmp_cum_pmf(score, pr$mu, pr$nu, tol = o$tol, max_terms = o$max_terms,
+  if (any(score < 0, na.rm = TRUE)) {
+    warning("Some raw scores are negative; returning NA for these cases.")
+  }
+  valid <- is.finite(age) & is.finite(score) & score >= 0
+  score_safe <- ifelse(valid, round(score), 0)
+
+  cp <- cmp_cum_pmf(score_safe, pr$mu, pr$nu, tol = o$tol, max_terms = o$max_terms,
                     max_score = o$max_score)
 
   if (type == "quantile") {
-    if (!is.null(seed)) set.seed(seed)
+    if (!is.null(seed)) {
+      has_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+      if (has_seed) {
+        old_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+        on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv), add = TRUE)
+      } else {
+        on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+          rm(".Random.seed", envir = .GlobalEnv)
+        }, add = TRUE)
+      }
+      set.seed(seed)
+    }
     u <- cp$cdf_prev + stats::runif(length(score)) * cp$pmf
   } else {
     u <- cp$cdf_prev + 0.5 * cp$pmf
   }
-  u[!cp$ok] <- NA
+  u[!valid | !cp$ok] <- NA_real_
   stats::qnorm(pmin(pmax(u, 1e-12), 1 - 1e-12))
 }
 
@@ -1754,8 +1714,9 @@ predict.cnormCMP <- function(object, ...) {
   if (any(score < 0, na.rm = TRUE)) {
     stop("'score' contains negative values. Raw scores must be non-negative counts.")
   }
-  if (is.null(range) || !is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
-    stop("'range' must be a single positive number (or Inf).")
+  if (is.null(range)) range <- Inf
+  if (!is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
+    stop("'range' must be a single positive number (or NULL / Inf).")
   }
 
   if (any(abs(score - round(score)) > 1e-8, na.rm = TRUE)) {
@@ -1764,16 +1725,17 @@ predict.cnormCMP <- function(object, ...) {
   score <- round(score)
 
   o <- cmp_opts(model)
+  descend <- isTRUE(attr(model$result, "descend"))
   if (!is.null(o$max_score) && any(score > o$max_score, na.rm = TRUE)) {
     warning("Some raw scores exceed 'max_score' (", o$max_score,
-            ") of the right-truncated model; they receive the highest percentile.")
+            ") of the right-truncated model; they receive the ",
+            if (descend) "lowest" else "highest", " percentile.")
   }
 
   predictions <- predictCoefficients_cmp(model, age)
   cp <- cmp_cum_pmf(score, mu = predictions$mu, nu = predictions$nu,
                     tol = o$tol, max_terms = o$max_terms, max_score = o$max_score)
 
-  descend <- isTRUE(attr(model$result, "descend"))
   percentiles <- if (mid_p) {
     p_asc <- cp$cdf_prev + 0.5 * cp$pmf
     if (descend) 1 - p_asc else p_asc

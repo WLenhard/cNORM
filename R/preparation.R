@@ -403,10 +403,23 @@ rankByGroup <- function(data = NULL,
     if (has_weights) weighting <- weighting[valid_idx]
   }
 
-  # ---- validate weight positivity -------------------------------------------
-  if (has_weights && any(weighting <= 0)) {
-    if (!silent) warning("Weights must be positive, non-zero values. Proceeding without weighting.")
-    has_weights <- FALSE; weighting <- NULL; weights <- NULL
+  # ---- filter non-positive weights ------------------------------------------
+  if (has_weights) {
+    keep_w <- .cnorm_weight_keep(weighting)
+    if (!all(keep_w)) {
+      d <- d[keep_w, , drop = FALSE]
+      weighting <- weighting[keep_w]
+      if (nrow(d) == 0L) {
+        stop(
+          "No observations remain after removing cases with non-positive weights.",
+          call. = FALSE
+        )
+      }
+    }
+  }
+
+  if (nrow(d) == 0L) {
+    stop("No valid cases left after removing missing values.")
   }
 
   # ---- plotting-position constants ------------------------------------------
@@ -473,6 +486,7 @@ rankByGroup <- function(data = NULL,
   attr(d, "scaleMean") <- sc$M
   attr(d, "scaleSD")   <- sc$SD
   attr(d, "descend")   <- descend
+  attr(d, "method")    <- method
   attr(d, "normValue") <- "normValue"
   attr(d, "width")     <- NA
   attr(d, "weights")   <- weights
@@ -491,6 +505,9 @@ rankByGroup <- function(data = NULL,
 
   return(d)
 }
+
+
+
 
 #' Determine the norm scores of the participants by sliding window
 #'
@@ -633,9 +650,19 @@ rankBySlidingWindow <- function(data = NULL,
     if (has_weights) weighting <- weighting[valid_idx]
   }
 
-  if (has_weights && any(weighting <= 0)) {
-    if (!silent) warning("Weights must be positive, non-zero values. Proceeding without weighting.")
-    has_weights <- FALSE; weighting <- NULL; weights <- NULL
+  # ---- filter non-positive weights ------------------------------------------
+  if (has_weights) {
+    keep_w <- .cnorm_weight_keep(weighting)
+    if (!all(keep_w)) {
+      d <- d[keep_w, , drop = FALSE]
+      weighting <- weighting[keep_w]
+      if (nrow(d) == 0L) {
+        stop(
+          "No observations remain after removing cases with non-positive weights.",
+          call. = FALSE
+        )
+      }
+    }
   }
 
   # ---- plotting-position constants ------------------------------------------
@@ -686,8 +713,6 @@ rankBySlidingWindow <- function(data = NULL,
   right_idx <- findInterval(maxAge + 1e-12, a_vec)
 
   # ---- group identical windows into contiguous runs -------------------------
-  # left_idx/right_idx are monotone non-decreasing in i, so identical windows
-  # are contiguous: a run-length id groups them without any overflow-prone key.
   if (n == 1L) {
     run_id <- 1L
   } else {
@@ -711,7 +736,6 @@ rankBySlidingWindow <- function(data = NULL,
     vals <- r_vec_eval[l:r]
 
     if (length(members) == 1L) {
-      # single case -> cheap mid-rank, no sorting
       t_raw <- r_vec_eval[members]
       if (has_weights) {
         ww <- w_vec[l:r]
@@ -725,18 +749,17 @@ rankBySlidingWindow <- function(data = NULL,
       }
       percentile_vec[members] <- (rank_val + num) / (nObs + den)
     } else {
-      # several cases share this window -> rank the window once, then index
       if (has_weights) {
         ranks_window <- weighted.rank(vals, w_vec[l:r])
       } else {
-        ranks_window <- rank(vals)                 # ties.method = "average"
+        ranks_window <- rank(vals)
       }
       pos <- members - l + 1L
       percentile_vec[members] <- (ranks_window[pos] + num) / (nObs + den)
     }
 
     if (descriptives) {
-      orig_raw <- r_vec[l:r]                        # original (non-descended)
+      orig_raw <- r_vec[l:r]
       n_vec[members]  <- nObs
       m_vec[members]  <- mean(orig_raw)
       md_vec[members] <- median(orig_raw)
@@ -774,6 +797,7 @@ rankBySlidingWindow <- function(data = NULL,
   attr(d, "scaleMean") <- sc$M
   attr(d, "scaleSD")   <- sc$SD
   attr(d, "descend")   <- descend
+  attr(d, "method")    <- method
   attr(d, "width")     <- width
   attr(d, "normValue") <- "normValue"
   attr(d, "group")     <- group_name
@@ -793,6 +817,8 @@ rankBySlidingWindow <- function(data = NULL,
 
   return(d)
 }
+
+
 
 #' Clip percentiles into the open interval (0, 1), NA-safe
 #' @keywords internal

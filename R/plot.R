@@ -463,12 +463,15 @@ plotNormCurves <- function(model,
       if (isTRUE(attr(model$result, "descend"))) p_val <- 1 - p_val
 
       if (is_beta_binomial) {
+        n_max <- attr(model$result, "max")
         preds <- if (inherits(model, "cnormBetaBinomial")) {
-          predictCoefficients(model, ages)
+          predictCoefficients(model, ages, n_max)
         } else {
-          predictCoefficients2(model, ages, attr(model$result, "max"))
+          predictCoefficients2(model, ages, n_max)
         }
-        raws <- stats::qbeta(p_val, preds$a, preds$b) * attr(model$result, "max")
+        raws <- vapply(seq_along(ages), function(j) {
+          bb_quantile_mid(p_val, preds$a[j], preds$b[j], n_max)
+        }, numeric(1))
       } else if (is_shash) {
         preds <- predictCoefficients_shash(model, ages)
         raws <- qshash(p_val, mu = preds$mu, sigma = preds$sigma,
@@ -944,40 +947,50 @@ plotDensity <- function(model,
   }
   group <- unique(group)
 
-  step <- (maxNorm - minNorm) / 100
-
   step_cont <- NULL
   if (is_shash || is_normal) {
     step_cont <- (maxRaw - minRaw) / 100
     if (step_cont <= 0) step_cont <- 1
   }
 
+  # Precompute Taylor derivative and scale metadata once
+  if (!parametric) {
+    dcoeff <- derive(model, order = 1)
+    is_perc_scale <- is.null(model$scaleM) || is.na(model$scaleM) ||
+      is.null(model$scaleSD) || is.na(model$scaleSD)
+    descend <- isTRUE(model$descend)
+    norm_grid <- seq(from = minNorm, to = maxNorm, length.out = 200L)
+    raw_span  <- if (is.finite(maxRaw - minRaw) && (maxRaw - minRaw) > 0) maxRaw - minRaw else 1
+    slope_tol <- 1e-6 * raw_span / max(1, maxNorm - minNorm)
+    p_L <- if (is_perc_scale) {
+      rep(1, length(norm_grid))
+    } else {
+      stats::dnorm(norm_grid, mean = model$scaleM, sd = model$scaleSD)
+    }
+  }
+
   matrix_list <- lapply(group, function(g) {
     if (is_beta_binomial) {
-      norm <- normTable.betabinomial(
+      tab <- normTable.betabinomial(
         model,
         ages  = g,
         n     = attr(model$result, "max"),
         range = Inf
       )[[1L]]
-      norm$group <- rep(g, length.out = nrow(norm))
-      colnames(norm)[colnames(norm) == "x"]    <- "raw"
-      colnames(norm)[colnames(norm) == "norm"] <- "norm1"
-      colnames(norm)[colnames(norm) == "z"]    <- "norm"
+      df <- data.frame(raw = tab$x, norm = tab$z, density = tab$Px, group = g)
+      df[df$norm > minNorm & df$norm < maxNorm & df$raw >= minRaw & df$raw <= maxRaw, , drop = FALSE]
     } else if (is_cmp) {
-      norm <- normTable.cmp(
+      tab <- normTable.cmp(
         model,
         ages  = g,
         start = minRaw,
         end   = maxRaw,
         range = Inf
       )[[1L]]
-      norm$group <- rep(g, length.out = nrow(norm))
-      colnames(norm)[colnames(norm) == "x"]    <- "raw"
-      colnames(norm)[colnames(norm) == "norm"] <- "norm1"
-      colnames(norm)[colnames(norm) == "z"]    <- "norm"
+      df <- data.frame(raw = tab$x, norm = tab$z, density = tab$Px, group = g)
+      df[df$norm > minNorm & df$norm < maxNorm & df$raw >= minRaw & df$raw <= maxRaw, , drop = FALSE]
     } else if (is_shash) {
-      norm <- normTable.shash(
+      tab <- normTable.shash(
         model,
         ages  = g,
         start = minRaw,
@@ -985,12 +998,10 @@ plotDensity <- function(model,
         step  = step_cont,
         range = Inf
       )[[1L]]
-      norm$group <- rep(g, length.out = nrow(norm))
-      colnames(norm)[colnames(norm) == "x"]    <- "raw"
-      colnames(norm)[colnames(norm) == "norm"] <- "norm1"
-      colnames(norm)[colnames(norm) == "z"]    <- "norm"
+      df <- data.frame(raw = tab$x, norm = tab$z, density = tab$Px / step_cont, group = g)
+      df[df$norm > minNorm & df$norm < maxNorm & df$raw >= minRaw & df$raw <= maxRaw, , drop = FALSE]
     } else if (is_normal) {
-      norm <- normTable.normal(
+      tab <- normTable.normal(
         model,
         ages  = g,
         start = minRaw,
@@ -998,40 +1009,27 @@ plotDensity <- function(model,
         step  = step_cont,
         range = Inf
       )[[1L]]
-      norm$group <- rep(g, length.out = nrow(norm))
-      colnames(norm)[colnames(norm) == "x"]    <- "raw"
-      colnames(norm)[colnames(norm) == "norm"] <- "norm1"
-      colnames(norm)[colnames(norm) == "z"]    <- "norm"
+      df <- data.frame(raw = tab$x, norm = tab$z, density = tab$Px / step_cont, group = g)
+      df[df$norm > minNorm & df$norm < maxNorm & df$raw >= minRaw & df$raw <= maxRaw, , drop = FALSE]
     } else {
-      norm <- normTable(
-        g,
-        model   = model,
-        minNorm = minNorm,
-        maxNorm = maxNorm,
-        minRaw  = minRaw,
-        maxRaw  = maxRaw,
-        step    = step,
-        pretty  = FALSE
+      raw_vals <- predictRaw(norm_grid, g, model$coefficients)
+      slopes <- if (length(dcoeff) > 0L) {
+        predictRaw(norm_grid, g, dcoeff)
+      } else {
+        rep(0, length(norm_grid))
+      }
+      valid_slope <- if (descend) slopes < -slope_tol else slopes > slope_tol
+      keep <- is.finite(raw_vals) & raw_vals >= minRaw & raw_vals <= maxRaw & valid_slope
+      data.frame(
+        raw     = raw_vals[keep],
+        norm    = norm_grid[keep],
+        density = p_L[keep] / abs(slopes[keep]),
+        group   = rep(g, sum(keep))
       )
-      norm$group <- rep(g, length.out = nrow(norm))
     }
-    norm
   })
 
   matrix <- do.call(rbind, matrix_list)
-  matrix <- matrix[matrix$norm > minNorm & matrix$norm < maxNorm, , drop = FALSE]
-  matrix <- matrix[matrix$raw >= minRaw & matrix$raw <= maxRaw, , drop = FALSE]
-
-  if (is_beta_binomial || is_cmp) {
-    matrix$density <- matrix$Px
-  } else if (is_shash || is_normal) {
-    matrix$density <- matrix$Px / step_cont
-  } else if (is.null(model$scaleM) || is.na(model$scaleM) ||
-             is.null(model$scaleSD) || is.na(model$scaleSD)) {
-    matrix$density <- dnorm(qnorm(pmin(pmax(matrix$norm, 1e-12), 1 - 1e-12)))
-  } else {
-    matrix$density <- dnorm(matrix$norm, mean = model$scaleM, sd = model$scaleSD)
-  }
 
   title <- if (is_beta_binomial) {
     "Probability Mass Functions (Beta-Binomial)"
@@ -1103,7 +1101,7 @@ plotPercentileSeries <- function(model,
                                  percentiles = c(0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975),
                                  filename = NULL) {
   if (isParametric(model)) {
-    stop("This function is not applicable for parametric models (Beta-Binomial, CMP, or SHASH). ",
+    stop("This function is not applicable for parametric models (Beta-Binomial, Normal, CMP, or SHASH). ",
          "Please use the plotDensity function instead.")
   }
 
@@ -1133,7 +1131,14 @@ plotPercentileSeries <- function(model,
     stop("No models with ", start, " to ", end, " terms available.")
   }
 
-  w <- if (!is.null(attr(d, "weights")) && !is.null(d$weights)) d$weights else NULL
+  w_col <- attr(d, "weights")
+  w <- if (is.character(w_col) && length(w_col) == 1L && (w_col %in% colnames(d))) {
+    as.numeric(d[[w_col]])
+  } else if (!is.null(w_col) && !is.null(d$weights)) {
+    as.numeric(d$weights)
+  } else {
+    NULL
+  }
 
   minR <- min(d[[model$raw]])
   maxR <- max(d[[model$raw]])
@@ -1149,8 +1154,8 @@ plotPercentileSeries <- function(model,
     minRaw  = minR,
     maxRaw  = maxR,
     raw     = model$raw,
-    scaleSD = attr(d, "scaleSD"),
-    scaleM  = attr(d, "scaleM"),
+    scaleSD = attr(d, "scaleSD", exact = TRUE),
+    scaleM  = attr(d, "scaleMean", exact = TRUE) %||% attr(d, "scaleM"),
     descend = attr(d, "descend"),
     group   = attr(d, "group"),
     age     = attr(d, "age"),
@@ -1554,8 +1559,14 @@ compare <- function(model1,
 
   extract_taylor_data <- function(m) {
     raw_col <- attr(m$data, "raw")
-    age_col <- attr(m$data, "age")
-    if (!is.character(age_col) || length(age_col) != 1L) {
+    # Prefer the original continuous 'age' column if retained alongside
+    # synthesized group means (e.g., cnorm(raw ~ age) without width).
+    age_col <- if ("age" %in% colnames(m$data) && is.numeric(m$data[["age"]])) {
+      "age"
+    } else {
+      attr(m$data, "age")
+    }
+    if (!is.character(age_col) || length(age_col) != 1L || !(age_col %in% colnames(m$data))) {
       age_col <- attr(m$data, "group")
     }
     if (is.character(raw_col) && length(raw_col) == 1L && raw_col %in% colnames(m$data) &&
@@ -1631,27 +1642,25 @@ compare <- function(model1,
 
   get_bb_predictions <- function(model, pred_ages) {
     q_probs <- model_q_probs(model)
+    n_max <- attr(model$result, "max")
     preds <- if (inherits(model, "cnormBetaBinomial")) {
-      predictCoefficients(model, pred_ages)
+      predictCoefficients(model, pred_ages, n_max)
     } else {
-      predictCoefficients2(model, pred_ages)
+      predictCoefficients2(model, pred_ages, n_max)
     }
 
-    n_max <- attr(model$result, "max")
     pred_matrix <- matrix(NA_real_, nrow = length(pred_ages), ncol = length(q_probs))
 
-    if (discrete) {
-      for (j in seq_along(pred_ages)) {
+    for (j in seq_along(pred_ages)) {
+      if (discrete) {
         dist <- bb_distribution(preds$a[j], preds$b[j], n_max)
         if (!anyNA(dist$cum)) {
           pred_matrix[j, ] <- vapply(q_probs, function(p) {
             as.numeric(dist$x[which.max(dist$cum >= p)])
           }, numeric(1))
         }
-      }
-    } else {
-      for (i in seq_along(q_probs)) {
-        pred_matrix[, i] <- stats::qbeta(q_probs[i], shape1 = preds$a, shape2 = preds$b) * n_max
+      } else {
+        pred_matrix[j, ] <- bb_quantile_mid(q_probs, preds$a[j], preds$b[j], n_max)
       }
     }
 
@@ -1842,10 +1851,24 @@ compare <- function(model1,
       panel.grid.minor = element_line(color = "gray95")
     )
 
+  ic_group <- function(m) {
+    if (isSHASH(m) || isNormal(m)) return("continuous")
+    if (inherits(m, "cnormBetaBinomial2") || isCMP(m)) return("discrete")
+    if (inherits(m, "cnormBetaBinomial")) return("bb_mode1")
+    if (isTaylor(m)) return("taylor")
+    "other"
+  }
+  same_group <- identical(ic_group(model1), ic_group(model2))
+  same_nobs  <- isTRUE(tryCatch(stats::nobs(model1) == stats::nobs(model2),
+                                error = function(e) FALSE))
+  ic_comparable <- same_group && same_nobs
+
   ic1 <- c(AIC = stats::AIC(model1), BIC = stats::BIC(model1))
   ic2 <- c(AIC = stats::AIC(model2), BIC = stats::BIC(model2))
   AIC1 <- ic1["AIC"]; BIC1 <- ic1["BIC"]
   AIC2 <- ic2["AIC"]; BIC2 <- ic2["BIC"]
+  diff_AIC <- if (ic_comparable) AIC2 - AIC1 else NA_real_
+  diff_BIC <- if (ic_comparable) BIC2 - BIC1 else NA_real_
 
   if (!is.null(score) && !is.null(age) && length(age) > 0L) {
     data <- data.frame(age = age, score = score)
@@ -1923,7 +1946,7 @@ compare <- function(model1,
       Metric = c("R2", "Bias", "RMSE", "MAD", "AIC", "BIC"),
       Model1 = c(R2a, bias1, RMSE1, MAD1, AIC1, BIC1),
       Model2 = c(R2b, bias2, RMSE2, MAD2, AIC2, BIC2),
-      Difference = c(R2b - R2a, bias2 - bias1, RMSE2 - RMSE1, MAD2 - MAD1, AIC2 - AIC1, BIC2 - BIC1)
+      Difference = c(R2b - R2a, bias2 - bias1, RMSE2 - RMSE1, MAD2 - MAD1, diff_AIC, diff_BIC)
     )
     fit_table[, 2:4] <- round(fit_table[, 2:4], 4)
 
@@ -1933,13 +1956,15 @@ compare <- function(model1,
     cat("\nNote: Difference = Model2 - Model1\n")
     cat("      Fit indices are based on manifest and fitted norm scores (weighted if weights provided).\n")
     cat("      Scale metrics are T scores (scaleSD = 10)\n")
-    cat("      AIC and BIC should only be used when comparing models of the same type.\n")
+    if (!ic_comparable) {
+      cat("      AIC/BIC differences are NA because the models use different likelihood types or sample sizes.\n")
+    }
   } else {
     fit_table <- data.frame(
       Metric = c("AIC", "BIC"),
       Model1 = c(AIC1, BIC1),
       Model2 = c(AIC2, BIC2),
-      Difference = c(AIC2 - AIC1, BIC2 - BIC1)
+      Difference = c(diff_AIC, diff_BIC)
     )
     fit_table[, 2:4] <- round(fit_table[, 2:4], 4)
 
@@ -1947,7 +1972,9 @@ compare <- function(model1,
     cat("------------------------\n")
     print(format(fit_table, justify = "right"), row.names = FALSE)
     cat("\nNote: Difference = Model2 - Model1\n")
-    cat("      AIC and BIC should only be used when comparing models of the same type.\n")
+    if (!ic_comparable) {
+      cat("      AIC/BIC differences are NA because the models use different likelihood types or sample sizes.\n")
+    }
   }
 
   p

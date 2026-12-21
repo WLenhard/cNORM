@@ -13,7 +13,7 @@
 
 cNORM was developed for psychometric and educational tests (e.g., vocabulary development: A. Lenhard, Lenhard, Segerer & Suggate, 2015; written language acquisition: W. Lenhard, Lenhard & Schneider, 2017). It applies wherever mental (e.g., reaction time), physical (e.g., height, BMI), or behavioral scores depend on a continuous (e.g., age, duration of schooling) or discrete explanatory variable (e.g., grade). Conventional single-group norming is supported as well.
 
-The last major revision  (v. 4.x) aims at streamlining the grown code base and at unifing the usage of the different modeling approaches by using formula noation and a `family` argument. The new `cnorm()` function serves as a single entry point for both distribution-free and parametric continuous norming. The package now supports one distribution-free (Taylor polynoials) and five parametric families (Beta-binomial, Normal, CMP, Poisson, and SinH-ArcsinH) with consistent S3 methods for prediction, plotting, diagnostics, and model comparison. The release also streamlines automatic degree selection via BIC and improved handling of descending scales.
+The last major revision  (v. 4.x) aims at streamlining the grown code base and at unifying the usage of the different modeling approaches by using formula notation and a `family` argument. The new `cnorm()` function serves as a single entry point for both distribution-free and parametric continuous norming. The package now supports one distribution-free (Taylor polynomials) and five parametric families (Beta-binomial, Normal, CMP, Poisson, and SinH-ArcsinH) with consistent S3 methods for prediction, plotting, diagnostics, and model comparison. The release also streamlines automatic degree selection via BIC and improved handling of descending scales.
 
 ## Installation
 
@@ -176,7 +176,7 @@ tables <- normTable(c(2, 3, 4), model.bb, reliability = 0.9)
 # It smoothly models location mu(age) and dispersion nu(age), naturally capturing
 # under-dispersion (nu > 1; Var < Mean) common in speeded tasks.
 # The distribution is restricted to non-negative integers. A finite number of 
-# items (max_score) is not a prerequisite, but it can be set explicitely.
+# items (max_score) is not a prerequisite, but it can be set explicitly.
 
 library(cNORM)
 
@@ -216,7 +216,7 @@ predictMoments(model.cmp, age = seq(7, 10, by = 0.5))
 
 ```r
 # The Sinh-Arcsinh (ShaSh) distribution is a flexible approach.
-# It can handle rational number, including zeros and negative
+# It can handle real numbers, including zeros and negative
 # values, which pose a problem to Box Cox distributions.
 # Shape parameters mu, sigma, epsilon and delta can be adjusted as well.
 # The following example uses the inbuilt PPVT4 demo dataset for receptive
@@ -231,8 +231,8 @@ library(cNORM)
 model.shash <- cnorm(raw ~ age, data = ppvt, family = "shash")
 
 # Note: For a simple normal distribution, use cnorm.normal() instead of
-# cnorm.shash() or set delta to 0 and epsilon to 1. The cnormNormal
-# family functions parallel that of ShaSh and poduce sparser models with fewer
+# cnorm.shash() (which corresponds to epsilon = 0 and delta = 1). The cnormNormal
+# family functions parallel those of SHASH and produce sparser models with fewer
 # parameters, but their fit is less close to the data.
 # Possible adjustments are location 'mu_degree' and scale 'sigma_degree'.
 model.norm <- cnorm(raw ~ age, data = ppvt, family = "normal")

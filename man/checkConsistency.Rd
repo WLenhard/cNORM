@@ -41,7 +41,7 @@ age points are used. Lower values indicate higher precision.}
 \item{stepNorm}{Stepping parameter for the norm table check within age
 (only used with \code{method = "grid"})}
 
-\item{method}{Monotonicity cgeck. Either "analytic" (default; exact within
+\item{method}{Monotonicity check. Either "analytic" (default; exact within
 age via polynomial derivative roots) or "grid" (numerical check on a norm
 score grid)}
 

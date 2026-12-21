@@ -27,9 +27,9 @@ rawTable(
 
 \item{maxRaw}{The upper bound of the raw score range}
 
-\item{minNorm}{Clipping parameter for the lower bound of norm scores (default 25)}
+\item{minNorm}{Clipping parameter for the lower bound of norm scores (default: model$minL1)}
 
-\item{maxNorm}{Clipping parameter for the upper bound of norm scores (default 25)}
+\item{maxNorm}{Clipping parameter for the upper bound of norm scores (default: model$maxL1)}
 
 \item{step}{Stepping parameter for the raw scores (default 1)}
 

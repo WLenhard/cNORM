@@ -7,7 +7,7 @@ points for further improvements.
 Date: 16.12.2026
 
 This major revision aims at streamlining the grown code base and to unify the usage
-of the different modeling approaches by using formula noation and a `family` argument.
+of the different modeling approaches by using formula notation and a `family` argument.
 The new `cnorm()` function serves as a single entry point for both distribution-free and
 parametric continuous norming. The package now supports one distribution-free (Taylor 
 polynomials) and five parametric families (Beta-binomial, Normal, CMP, Poisson, and 
@@ -107,6 +107,13 @@ handling of descending scales.
 * Cleaned up `NAMESPACE` imports and S3 registrations, updated package documentation
   to `"_PACKAGE"`, and removed duplicate conflicting `@format` tags in `R/data.R`.
 
+### Deprecations
+* `weighted.quantile.inflation()` and `weighted.quantile.type7()` (as well as
+  `type = "inflation"` and `type = "Type7"` in `weighted.quantile()`) are
+  deprecated and will be removed in a future release. Use `weighted.quantile()`
+  with the default Harrell-Davis estimator (`weighted.quantile.harrell.davis()`)
+  instead.
+  
 
 ## Version in 3.7.0
 Date: 03.10.2026 - release

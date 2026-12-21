@@ -2,11 +2,6 @@
 # s3methods.R - Unified S3 methods & cross-family dispatchers for cNORM
 # ===========================================================================
 
-
-# ---------------------------------------------------------------------------
-# Internal helpers shared across S3 methods
-# ---------------------------------------------------------------------------
-
 #' Resolve age / score inputs for predict() methods
 #'
 #' Supports:
@@ -28,10 +23,46 @@
     pos <- list()
   }
 
-  age   <- if ("age"   %in% nms) args$age   else if (length(pos) >= 1L) pos[[1L]] else NULL
-  score <- if ("score" %in% nms) args$score else if ("raw" %in% nms) args$raw else if (length(pos) >= 2L) pos[[2L]] else NULL
-  range <- if ("range" %in% nms) args$range else if (length(pos) >= 3L) pos[[3L]] else default_range
-  type  <- if ("type"  %in% nms) match.arg(args$type, allowed_types) else allowed_types[1L]
+  type <- if ("type" %in% nms) match.arg(args$type, allowed_types) else allowed_types[1L]
+
+  age <- if ("age" %in% nms) args$age else if (length(pos) >= 1L) pos[[1L]] else NULL
+
+  if (type == "raw") {
+    score <- if ("norm" %in% nms) {
+      args$norm
+    } else if ("score" %in% nms) {
+      args$score
+    } else if (length(pos) >= 2L) {
+      pos[[2L]]
+    } else {
+      NULL
+    }
+  } else {
+    score <- if ("score" %in% nms) {
+      args$score
+    } else if ("raw" %in% nms) {
+      args$raw
+    } else if (length(pos) >= 2L) {
+      pos[[2L]]
+    } else {
+      NULL
+    }
+  }
+
+  range <- if ("range" %in% nms) {
+    args$range
+  } else if (length(pos) >= 3L) {
+    pos[[3L]]
+  } else {
+    default_range
+  }
+
+  if (!is.na(default_range)) {
+    if (is.null(range)) range <- Inf
+    if (!is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
+      stop("'range' must be a single positive number (or NULL / Inf).", call. = FALSE)
+    }
+  }
 
   if (!is.null(newdata)) {
     if (!is.data.frame(newdata)) {
@@ -39,9 +70,9 @@
     }
     pred_candidates <- unique(c(object$var_names$predictor, "age", "group"))
     resp_candidates <- if (type == "raw") {
-      unique(c("norm", "normValue", object$var_names$response, "score", "raw"))
+      c("norm", "normValue")
     } else {
-      unique(c(object$var_names$response, "score", "raw", "fluency"))
+      unique(c(object$var_names$response, "score", "raw"))
     }
 
     pred_col <- pred_candidates[pred_candidates %in% colnames(newdata)][1L]
@@ -52,9 +83,13 @@
   } else if (is.null(age) && is.null(score) && !is.null(object$data)) {
     if (isTaylor(object)) {
       m <- object$model
-      score <- object$data[[m$raw]]
+      score <- if (type == "raw") object$data$normValue else object$data[[m$raw]]
       if (isTRUE(m$useAge)) {
-        age_col <- m$age %||% attr(object$data, "age") %||% attr(object$data, "group")
+        age_col <- if ("age" %in% colnames(object$data) && is.numeric(object$data[["age"]])) {
+          "age"
+        } else {
+          m$age %||% attr(object$data, "age") %||% attr(object$data, "group")
+        }
         age <- object$data[[age_col]]
       } else {
         age <- rep(0, nrow(object$data))
@@ -67,6 +102,8 @@
 
   list(age = age, score = score, range = range, type = type, newdata = newdata)
 }
+
+
 
 #' Compute symmetric inverse Hessian with named dimensions
 #' @keywords internal
@@ -329,24 +366,27 @@ predict.cnorm <- function(object, ...) {
   score <- parsed$score
   type  <- parsed$type
 
-  if (type == "raw" && "norm" %in% names(args)) {
-    score <- args$norm
-  }
-
   # Conventional norming: age is unused (defaults to 0)
   if (!isTRUE(m$useAge) && is.null(age) && !is.null(score)) {
     age <- rep(0, length(score))
   }
 
-  if (is.null(age) || is.null(score)) {
-    stop("Please provide 'age' and 'score' (or 'newdata').")
-  }
-
   if (type == "raw") {
+    if (is.null(score)) {
+      stop("For type = 'raw', please provide norm scores via 'norm' (or a 'norm'/'normValue' column in 'newdata').",
+           call. = FALSE)
+    }
+    if (is.null(age)) {
+      stop("Please provide 'age' (or a predictor column in 'newdata').", call. = FALSE)
+    }
     minRaw <- if ("minRaw" %in% names(args)) args$minRaw else m$minRaw
     maxRaw <- if ("maxRaw" %in% names(args)) args$maxRaw else m$maxRaw
     return(predictRaw(norm = score, age = age, coefficients = object,
                       minRaw = minRaw, maxRaw = maxRaw))
+  }
+
+  if (is.null(age) || is.null(score)) {
+    stop("Please provide 'age' and 'score' (or 'newdata').")
   }
 
   minNorm <- if ("minNorm" %in% names(args)) args$minNorm else NULL
@@ -368,11 +408,10 @@ predict.cnorm <- function(object, ...) {
     return(norm_vals)
   }
 
-  scM  <- m$scaleM %||% attr(object$data, "scaleMean")
-  scSD <- m$scaleSD %||% attr(object$data, "scaleSD")
+  scM  <- m$scaleM %||% attr(object$data, "scaleMean", exact = TRUE)
+  scSD <- m$scaleSD %||% attr(object$data, "scaleSD", exact = TRUE)
 
   if (is.null(scM) || is.na(scM) || is.null(scSD) || is.na(scSD)) {
-    # Percentile-scaled Taylor model: norm_vals are already in (0, 1)
     if (type == "percentile") return(norm_vals * 100)
     return(stats::qnorm(pmin(pmax(norm_vals, 1e-12), 1 - 1e-12)))
   }
@@ -840,8 +879,17 @@ residuals.cnormShash <- function(object, age = NULL, score = NULL,
   if (length(age) != length(score)) {
     stop("The lengths of 'age' and 'score' must be the same.")
   }
+  if (type == "response") {
+    cond_mean <- rep(NA_real_, length(age))
+    ok_age <- is.finite(age)
+    if (any(ok_age)) {
+      u_ages <- unique(age[ok_age])
+      moms   <- predictMoments(object, age = u_ages)
+      cond_mean[ok_age] <- moms$mean[match(age[ok_age], u_ages)]
+    }
+    return(as.numeric(score - cond_mean))
+  }
   pr <- predictCoefficients_shash(object, age)
-  if (type == "response") return(as.numeric(score - pr$mu))
   # Exact probability integral transform onto N(0, 1) without tail underflow:
   z <- (score - pr$mu) / pr$sigma
   as.numeric(sinh(pr$delta * asinh(z) + pr$epsilon))
@@ -879,7 +927,19 @@ residuals.cnormBetaBinomial <- function(object, age = NULL, score = NULL,
 
   valid <- is.finite(score) & score >= 0 & score <= n & score == floor(score)
   u <- rep(NA_real_, length(age))
-  if (type == "quantile" && !is.null(seed)) set.seed(seed)
+
+  if (type == "quantile" && !is.null(seed)) {
+    has_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+    if (has_seed) {
+      old_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+      on.exit(assign(".Random.seed", old_seed, envir = .GlobalEnv), add = TRUE)
+    } else {
+      on.exit(if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+        rm(".Random.seed", envir = .GlobalEnv)
+      }, add = TRUE)
+    }
+    set.seed(seed)
+  }
 
   for (k in seq_along(u_ages)) {
     rows <- which(idx == k & valid)

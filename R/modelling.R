@@ -93,14 +93,20 @@ bestModel <- function(data,
   # consolidate case weights into a single vector 'w'
   w <- NULL
   if (is.null(weights)) {
-    if (!is.null(attr(data, "weights")) && !is.null(data$weights))
-      w <- data$weights
+    w_col <- attr(data, "weights")
+    if (is.character(w_col) && length(w_col) == 1L && (w_col %in% colnames(data))) {
+      w <- as.numeric(data[[w_col]])
+    } else if (!is.null(w_col) && !is.null(data$weights)) {
+      w <- as.numeric(data$weights)
+    }
   } else if (isFALSE(weights)) {
     w <- NULL
+  } else if (is.character(weights) && length(weights) == 1L && (weights %in% colnames(data))) {
+    w <- as.numeric(data[[weights]])
   } else if (is.numeric(weights) && length(weights) == nrow(data)) {
-    w <- weights
+    w <- as.numeric(weights)
   } else {
-    warning("Invalid 'weights' argument (must be numeric and of length nrow(data)); ignored.")
+    warning("Invalid 'weights' argument (must be a numeric vector of length nrow(data) or a column name in 'data'); ignored.")
   }
 
   kData <- attr(data, "k")
@@ -176,11 +182,6 @@ bestModel <- function(data,
   nbest <- if (extensive && useAge) 10 else 1
 
   # --- best subset search -----------------------------------------------------
-  # regsubsets() evaluates its 'weights' argument via model.frame(), i.e.
-  # first in 'data', then in the environment of the formula. Since lmX was
-  # created in buildFunction() (or supplied by the user), 'w' is not visible
-  # there. We therefore wrap the formula environment: 'w' becomes findable,
-  # while the original environment remains accessible as parent.
   if (!is.null(w)) {
     wEnv <- new.env(parent = environment(lmX))
     wEnv$w <- w
@@ -199,16 +200,11 @@ bestModel <- function(data,
   highestConsistent <- NULL
   if (extensive && useAge) {
     results <- screenSubset(data, results, data[[raw]], weights = w,
-                            minDip =  (max(data[[raw]])-min(data[[raw]])) * minDip)
+                            minDip = (max(data[[raw]]) - min(data[[raw]])) * minDip)
     highestConsistent <- results$highestConsistent
   }
 
   # --- model selection strategy ------------------------------------------------
-  # 1. If no criterion is specified, take the largest consistent model, if available
-  # 2. else take the first model exceeding R2 > .99
-  # 3. else fall back to BIC-optimal model
-  # 4. if terms are specified, take terms
-  # 5. selection based on R2
   n_terms_per_row <- rowSums(results$outmat == "*")
   selectionStrategy <- 0
 
@@ -219,18 +215,17 @@ bestModel <- function(data,
       report <- paste0("Final solution: ", n_terms_per_row[i],
                        " terms (highest consistent model)")
     } else {
-      if(!useAge)
+      if (!useAge)
         i <- which(results$adjr2 > 0.995)[1]
       else
         i <- which(results$adjr2 > 0.99)[1]
       if (is.na(i)) {
-        # fall back to the BIC-optimal model instead of the smallest one
         i <- which.min(results$bic)
         selectionStrategy <- 3
         report <- paste0(
           "Final solution: ", n_terms_per_row[i],
           " terms (BIC-optimal fallback; R2 > .99 not reached)")
-    } else {
+      } else {
         selectionStrategy <- 2
         report <- paste0("Final solution: ", n_terms_per_row[i],
                          " terms (model exceeding R2 > .99)")
@@ -263,7 +258,6 @@ bestModel <- function(data,
     }
   }
 
-  # after selection, independent of strategy:
   if (extensive && useAge && is.null(highestConsistent)) {
     warning("No model passed the monotonicity screening. The selected model ",
             "violates consistency somewhere in the norm score / age range. ",
@@ -305,10 +299,10 @@ bestModel <- function(data,
   bestformula$subsets <- results
   bestformula$useAge <- useAge
 
-  if (is.null(data$A1)) {          # conventional norming
+  if (is.null(data$A1)) {
     bestformula$minA1 <- 0
     bestformula$maxA1 <- 0
-  } else {                         # continuous norming
+  } else {
     bestformula$minA1 <- min(data$A1)
     bestformula$maxA1 <- max(data$A1)
   }
@@ -319,8 +313,8 @@ bestModel <- function(data,
   bestformula$maxRaw <- max(data[[raw]])
   bestformula$raw <- raw
   bestformula$rmse <- rmse
-  bestformula$scaleSD <- attr(data, "scaleSD")
-  bestformula$scaleM <- attr(data, "scaleM")
+  bestformula$scaleSD <- attr(data, "scaleSD", exact = TRUE)
+  bestformula$scaleM  <- attr(data, "scaleMean", exact = TRUE) %||% attr(data, "scaleM")
   bestformula$descend <- attr(data, "descend")
   bestformula$group <- attr(data, "group")
   bestformula$age <- attr(data, "age")
@@ -382,6 +376,7 @@ bestModel <- function(data,
 
   return(bestformula)
 }
+
 
 
 #' BIC-Weighted Model Averaging Across Consistent Candidate Models
@@ -568,7 +563,7 @@ printSubset <- function(x, ...) {
 #' @param maxRaw clipping parameter for the upper bound of raw scores
 #' @param stepNorm Stepping parameter for the norm table check within age
 #'   (only used with \code{method = "grid"})
-#' @param method Monotonicity cgeck. Either "analytic" (default; exact within
+#' @param method Monotonicity check. Either "analytic" (default; exact within
 #'   age via polynomial derivative roots) or "grid" (numerical check on a norm
 #'   score grid)
 #' @param warn Retained for backwards compatibility (violations below numerical
@@ -994,9 +989,18 @@ cnorm.cv <- function(data,
                      age = NULL,
                      weights = NULL) {
 
+  if (isParametric(data)) {
+    stop("cnorm.cv() is only applicable for distribution-free Taylor polynomial ('cnorm') models. ",
+         "For parametric models, use AIC(), BIC(), or autoselect().", call. = FALSE)
+  }
+
   if (isTaylor(data)) {
-    formula <- data$model$terms
+    formula <- stats::formula(data$model$terms)
     data    <- data$data
+  }
+
+  if (!is.data.frame(data)) {
+    stop("'data' must be a preprocessed data.frame or a 'cnorm' object.", call. = FALSE)
   }
 
   if (is.null(pCutoff)) {
@@ -1007,7 +1011,7 @@ cnorm.cv <- function(data,
 
   if (is.null(raw)) raw <- attr(d, "raw")
   if (is.null(raw)) stop("Please provide a raw score variable name.")
-  if (!(raw %in% colnames(data)))
+  if (!(raw %in% colnames(d)))
     stop("The specified raw score variable '", raw,
          "' is not present in the dataset.")
 
@@ -1017,23 +1021,46 @@ cnorm.cv <- function(data,
   if (is.na(width) && !is.null(attr(d, "width")))
     width <- attr(d, "width")
 
-  if (is.null(group) && (is.null(age) || is.na(width)))
+  if ((is.null(group) || isFALSE(group)) && (is.null(age) || is.na(width)))
     stop("Please provide either a grouping variable or age and width.")
-  if (is.null(age)) age <- group
+  if (is.null(age) || isFALSE(age)) age <- group
 
   if (is.null(weights)) weights <- attr(d, "weights")
 
-  if (!is.null(weights) && !(weights %in% colnames(data))) {
-    warning("Weighting variable not found in dataset. Continuing without weighting.\n")
-    weights <- NULL
-  } else if (!is.null(weights)) {
-    cat("Applying weighting ...\n")
+  if (!is.null(weights)) {
+    if (!is.character(weights) || length(weights) != 1L || !(weights %in% colnames(d))) {
+      warning("Weighting variable not found in dataset. Continuing without weighting.\n")
+      weights <- NULL
+    } else {
+      keep_w <- .cnorm_weight_keep(as.numeric(d[[weights]]))
+      if (!all(keep_w)) {
+        d <- d[keep_w, , drop = FALSE]
+        if (nrow(d) == 0L) {
+          stop("No observations remain after removing cases with non-positive weights.",
+               call. = FALSE)
+        }
+      }
+      cat("Applying weighting ...\n")
+    }
   }
 
-  scaleM  <- attr(d, "scaleMean")
-  scaleSD <- attr(d, "scaleSD")
-  if (is.null(scaleM)  || is.na(scaleM)  || cv == "full") scaleM  <- 50
-  if (is.null(scaleSD) || is.na(scaleSD) || cv == "full") scaleSD <- 10
+  descend_flag <- isTRUE(attr(d, "descend"))
+  method_val   <- attr(d, "method", exact = TRUE)
+  if (is.null(method_val)) method_val <- 4
+
+  scaleM  <- attr(d, "scaleMean", exact = TRUE)
+  scaleSD <- attr(d, "scaleSD", exact = TRUE)
+  if (is.null(scaleM) && is.null(scaleSD)) {
+    scaleM    <- 50
+    scaleSD   <- 10
+    scale_arg <- "T"
+  } else if (is.na(scaleM) || is.na(scaleSD)) {
+    scaleM    <- NA_real_
+    scaleSD   <- NA_real_
+    scale_arg <- "percentile"
+  } else {
+    scale_arg <- c(scaleM, scaleSD)
+  }
 
   k <- attr(d, "k"); if (is.null(k)) k <- 5
   t <- attr(d, "t"); if (is.null(t)) t <- 3
@@ -1044,8 +1071,8 @@ cnorm.cv <- function(data,
   if (is.null(formula)) {
     lmX <- buildFunction(raw = raw, k = k, t = t, age = TRUE)
   } else {
-    lmX <- formula
-    n_formula_terms <- length(attr(stats::terms(formula), "term.labels"))
+    lmX <- stats::formula(formula)
+    n_formula_terms <- length(attr(stats::terms(lmX), "term.labels"))
     min <- n_formula_terms
     max <- n_formula_terms
   }
@@ -1102,10 +1129,18 @@ cnorm.cv <- function(data,
         test  <- do.call(rbind, test)
 
         if (cv == "full") {
-          train <- prepareData(train, raw = raw, group = group, age = age,
-                               width = width, weights = weights, silent = TRUE)
-          test  <- prepareData(test, raw = raw, group = group, age = age,
-                               width = width, weights = weights, silent = TRUE)
+          train <- rankByGroup(train, group = group, raw = raw,
+                               weights = weights, method = method_val,
+                               scale = scale_arg, descend = descend_flag,
+                               silent = TRUE)
+          test  <- rankByGroup(test, group = group, raw = raw,
+                               weights = weights, method = method_val,
+                               scale = scale_arg, descend = descend_flag,
+                               silent = TRUE)
+          train <- computePowers(train, k = k, t = t, norm = "normValue",
+                                 age = age, silent = TRUE)
+          test  <- computePowers(test, k = k, t = t, norm = "normValue",
+                                 age = age, silent = TRUE)
         }
       } else {
         d      <- d[sample(nrow(d)), ]
@@ -1116,19 +1151,34 @@ cnorm.cv <- function(data,
         p.value <- stats::t.test(train[, age], test[, age])$p.value
         if (p.value < pCutoff) next
 
-        train <- rankBySlidingWindow(train, age = age, raw = raw,
-                                     weights = weights, width = width,
-                                     silent = TRUE)
-        test  <- rankBySlidingWindow(test, age = age, raw = raw,
-                                     weights = weights, width = width,
-                                     silent = TRUE)
-        train <- computePowers(train, age = age, k = k, t = t, silent = TRUE)
-        test  <- computePowers(test, age = age, k = k, t = t, silent = TRUE)
+        if (cv == "full") {
+          train <- rankBySlidingWindow(train, age = age, raw = raw,
+                                       weights = weights, width = width,
+                                       method = method_val, scale = scale_arg,
+                                       descend = descend_flag, silent = TRUE)
+          test  <- rankBySlidingWindow(test, age = age, raw = raw,
+                                       weights = weights, width = width,
+                                       method = method_val, scale = scale_arg,
+                                       descend = descend_flag, silent = TRUE)
+          train <- computePowers(train, age = age, k = k, t = t, silent = TRUE)
+          test  <- computePowers(test, age = age, k = k, t = t, silent = TRUE)
+        }
       }
     }
 
-    subsets <- regsubsets(lmX, data = train, nbest = 1, nvmax = max,
-                          really.big = n.models > 25)
+    if (!is.null(weights)) {
+      w_train <- as.numeric(train[[weights]])
+      lmX_fold <- lmX
+      wEnv <- new.env(parent = environment(lmX_fold))
+      wEnv$w_train <- w_train
+      environment(lmX_fold) <- wEnv
+      subsets <- regsubsets(lmX_fold, data = train, nbest = 1, nvmax = max,
+                            weights = w_train, really.big = n.models > 25)
+    } else {
+      w_train <- NULL
+      subsets <- regsubsets(lmX, data = train, nbest = 1, nvmax = max,
+                            really.big = n.models > 25)
+    }
 
     if (norms && is.null(formula)) cat(paste0("Cycle ", a, "\n"))
 
@@ -1137,21 +1187,25 @@ cnorm.cv <- function(data,
     X_test_full  <- stats::model.matrix(full_formula, test)
     y_train      <- train[, raw]
 
+    min_norm_fold <- min(train$normValue, na.rm = TRUE)
+    max_norm_fold <- max(train$normValue, na.rm = TRUE)
+
     for (i in min:max) {
       variables <- names(coef(subsets, id = i))
 
       X_train_sub <- X_train_full[, variables, drop = FALSE]
       X_test_sub  <- X_test_full[, variables, drop = FALSE]
 
-      # lm.fit (NOT .lm.fit): returns named, unpivoted coefficients
-      # and fitted values
-      fit <- stats::lm.fit(X_train_sub, y_train)
+      fit <- if (is.null(w_train)) {
+        stats::lm.fit(X_train_sub, y_train)
+      } else {
+        stats::lm.wfit(X_train_sub, y_train, w = w_train)
+      }
       cf <- fit$coefficients
-      cf[is.na(cf)] <- 0                      # guard against aliased columns
+      cf[is.na(cf)] <- 0
 
       test.fitted <- as.vector(X_test_sub %*% cf)
 
-      # lightweight mock object for norm score prediction
       mock_model <- list(
         coefficients = cf,
         k = k,
@@ -1159,7 +1213,7 @@ cnorm.cv <- function(data,
         maxRaw = max(train[, raw], na.rm = TRUE),
         scaleM = scaleM,
         scaleSD = scaleSD,
-        descend = isTRUE(attr(d, "descend")),
+        descend = descend_flag,
         raw = raw,
         age = age
       )
@@ -1175,10 +1229,10 @@ cnorm.cv <- function(data,
 
       if (norms) {
         train$T <- predictNorm(train[, raw], train[, age], mock_model,
-                               min(train$normValue), max(train$normValue),
+                               min_norm_fold, max_norm_fold,
                                silent = TRUE)
         test$T  <- predictNorm(test[, raw], test[, age], mock_model,
-                               min(train$normValue), max(train$normValue),
+                               min_norm_fold, max_norm_fold,
                                silent = TRUE)
 
         r2.train[i]  <- r2.train[i] +
@@ -1197,8 +1251,19 @@ cnorm.cv <- function(data,
   }
 
   norm.rmse.min[1] <- NA
-  complete <- regsubsets(lmX, data = d, nbest = 1, nvmax = n.models,
-                         really.big = n.models > 25)
+  if (!is.null(weights)) {
+    w_full <- as.numeric(d[[weights]])
+    lmX_full <- lmX
+    wEnv_full <- new.env(parent = environment(lmX_full))
+    wEnv_full$w_full <- w_full
+    environment(lmX_full) <- wEnv_full
+    complete <- regsubsets(lmX_full, data = d, nbest = 1, nvmax = n.models,
+                           weights = w_full, really.big = n.models > 25)
+  } else {
+    w_full <- NULL
+    complete <- regsubsets(lmX, data = d, nbest = 1, nvmax = n.models,
+                           really.big = n.models > 25)
+  }
 
   X_full_dataset <- stats::model.matrix(full_formula, d)
   y_full_dataset <- d[, raw]
@@ -1206,8 +1271,11 @@ cnorm.cv <- function(data,
   for (i in seq_len(max)) {
     variables <- names(coef(complete, id = i))
 
-    fit_complete <- stats::lm.fit(
-      X_full_dataset[, variables, drop = FALSE], y_full_dataset)
+    fit_complete <- if (is.null(w_full)) {
+      stats::lm.fit(X_full_dataset[, variables, drop = FALSE], y_full_dataset)
+    } else {
+      stats::lm.wfit(X_full_dataset[, variables, drop = FALSE], y_full_dataset, w = w_full)
+    }
     complete.errors[i] <- sqrt(mean(
       (fit_complete$fitted.values - y_full_dataset)^2, na.rm = TRUE))
 

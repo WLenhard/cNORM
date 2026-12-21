@@ -604,11 +604,11 @@ cnorm <- function(formula = NULL,
 
     if (parsed$has_predictor) {
       if (family_resolved == "poly") {
-        # Treat clearly discrete predictors directly as 'group' when no sliding
-        # window width is requested; otherwise route via 'age'.
+        x_fin <- parsed$x[is.finite(parsed$x)]
         if (is.na(width) &&
-            length(unique(parsed$x[is.finite(parsed$x)])) <= 20L &&
-            min(table(parsed$x[is.finite(parsed$x)])) >= 2L) {
+            length(x_fin) > 0L &&
+            length(unique(x_fin)) <= 20L &&
+            min(table(x_fin)) >= 2L) {
           group <- parsed$x
           age   <- NULL
         } else {
@@ -732,11 +732,8 @@ cnorm <- function(formula = NULL,
 
   # Remove observations with non-positive weights
   if (!is.null(weights)) {
-
     keep <- .cnorm_weight_keep(df_in$weights)
-
     df_in <- df_in[keep, , drop = FALSE]
-
     if (nrow(df_in) == 0L) {
       stop(
         "No observations remain after removing cases with non-positive weights.",
@@ -750,36 +747,40 @@ cnorm <- function(formula = NULL,
   conventional <- is.null(group) && is.null(age)
   use_window   <- is.null(group) && !is.null(age) && !is.na(width)
 
-  # Plausibility on identifiable time variables
-  time_var <- if (!is.null(group)) df_in$group else df_in$age
-
-  if (!is.null(time_var)) {
-    k.groups <- length(unique(time_var))
-    t.max <- k.groups - 1L
-
-    if (k.groups <= 1L) {
-      if (!silent) message("Only one distinct age/group present. Deactivating continuous norming over time.")
-      conventional <- TRUE
-
-    } else if (t > t.max) {
+  # Helper to clamp t to identifiable degree for a given time variable
+  check_t_identifiable <- function(t_cur, n_distinct, label = "groups") {
+    t_max <- n_distinct - 1L
+    if (t_cur > t_max) {
       if (!t_user_provided) {
-        t <- t.max
         if (!silent) {
           message(sprintf(
-            "Default time power t exceeds max identifiable degree for %d groups. Automatically setting t = %d.",
-            k.groups, t.max
+            "Default time power t exceeds max identifiable degree for %d %s. Automatically setting t = %d.",
+            n_distinct, label, t_max
           ))
         }
       } else {
-        t <- t.max
         warning(
           sprintf(
-            "Requested age power (t) exceeds mathematical identifiability for %d distinct age groups. To prevent severe percentile breakdown, t has been automatically reduced to %d.",
-            k.groups, t.max
+            "Requested age power (t) exceeds mathematical identifiability for %d distinct %s. To prevent severe percentile breakdown, t has been automatically reduced to %d.",
+            n_distinct, label, t_max
           ),
           call. = FALSE
         )
       }
+      return(t_max)
+    }
+    t_cur
+  }
+
+  # Initial plausibility check on supplied time variable
+  time_var <- if (!is.null(group)) df_in$group else df_in$age
+  if (!is.null(time_var)) {
+    k.groups <- length(unique(time_var))
+    if (k.groups <= 1L) {
+      if (!silent) message("Only one distinct age/group present. Deactivating continuous norming over time.")
+      conventional <- TRUE
+    } else {
+      t <- check_t_identifiable(t, k.groups, label = "groups")
     }
   }
 
@@ -824,6 +825,10 @@ cnorm <- function(formula = NULL,
                                   weights = weights_name, descend = descend,
                                   method = method, silent = silent)
     ranked <- ranked[!is.na(ranked$normValue), , drop = FALSE]
+    k.eff <- length(unique(ranked$age))
+    if (k.eff > 1L) {
+      t <- check_t_identifiable(t, k.eff, label = "age values")
+    }
     ranked <- computePowers(ranked, k = k, t = t, age = "age", silent = silent)
 
     # ============================ BY GROUP =====================================
@@ -847,10 +852,25 @@ cnorm <- function(formula = NULL,
     ranked <- ranked[!is.na(ranked$normValue), , drop = FALSE]
 
     model_on_age <- (!group_was_synthesised) && !is.null(df_in$age)
-    if (model_on_age) {
-      ranked <- computePowers(ranked, k = k, t = t, age = "age", silent = silent)
-    } else {
+    age_model_var <- if (model_on_age) ranked$age else ranked$group
+    k.eff <- length(unique(age_model_var))
+
+    if (k.eff <= 1L) {
+      if (!silent) message("Only one distinct group remains after discretisation. Switching to conventional norming.")
+      ranked <- rankByGroup(data = df_in, group = FALSE, raw = "raw",
+                            scale = scale, weights = weights_name,
+                            descend = descend, method = method, silent = silent)
       ranked <- computePowers(ranked, k = k, t = t, silent = silent)
+    } else {
+      t <- check_t_identifiable(
+        t, k.eff,
+        label = if (group_was_synthesised) "discretised groups" else "groups"
+      )
+      if (model_on_age) {
+        ranked <- computePowers(ranked, k = k, t = t, age = "age", silent = silent)
+      } else {
+        ranked <- computePowers(ranked, k = k, t = t, silent = silent)
+      }
     }
   }
 
@@ -876,6 +896,7 @@ cnorm <- function(formula = NULL,
   }
   return(result)
 }
+
 
 #' Swiftly compute Taylor regression models for distribution-free continuous norming
 #'
@@ -1018,7 +1039,7 @@ autoselect <- function(formula = NULL,
   used_formula <- NULL
   var_names <- list(response = "score", predictor = NULL)
 
-  # ---- Disambiguate formula vs. vector inputs -------------------------------
+  # ---- Disambiguate formula vs. named vector inputs -------------------------
   if (inherits(formula, "formula")) {
     used_formula <- formula
     parsed <- .parse_cnorm_formula(
@@ -1031,17 +1052,21 @@ autoselect <- function(formula = NULL,
     x_vec     <- parsed$x
     w_vec     <- parsed$weights
     var_names <- parsed$var_names
-  } else if (!is.null(formula) && is.numeric(formula) &&
-             !is.null(data) && is.numeric(data) &&
-             is.null(age) && is.null(score) && is.null(raw)) {
-    # Positional vector call matching autoselect.*(age, score, ...)
-    x_vec     <- formula
-    y_vec     <- data
-    w_vec     <- weights
-    var_names <- list(response = "score", predictor = "age")
   } else if (!is.null(formula)) {
-    stop("'formula' must be a model formula (e.g., raw ~ age), or pass numeric 'age' and 'score' vectors.",
-         call. = FALSE)
+    if (is.numeric(formula)) {
+      stop(
+        "Unnamed positional numeric vectors are not supported in autoselect() ",
+        "because cnorm(raw, group) and autoselect.*(age, score) use opposite ",
+        "argument orders. Please use a formula (e.g., autoselect(raw ~ age, data = ...)) ",
+        "or pass named vectors (age = ..., score = ... or raw = ..., group = ...).",
+        call. = FALSE
+      )
+    }
+    stop(
+      "'formula' must be a model formula (e.g., raw ~ age), ",
+      "or omit it and pass named vectors (age = ..., score = ... or raw = ..., group = ...).",
+      call. = FALSE
+    )
   } else {
     y_vec <- if (!is.null(score)) score else raw
     x_vec <- if (!is.null(age)) age else group

@@ -7,6 +7,39 @@
 # Internal helpers (retained for backwards compatibility with internal tests)
 # --------------------------------------------------------------------------
 
+#' Continuity-corrected ("mid-p") quantile function for the beta-binomial distribution
+#'
+#' Computes smooth quantiles by linearly interpolating the discrete CDF across
+#' each integer bin \code{[x - 0.5, x + 0.5]}, inverting the mid-p percentile
+#' \code{F(x - 1) + 0.5 * P(Y = x)} while preserving the full beta-binomial
+#' variance (unlike \code{n * qbeta()}).
+#'
+#' @param probs Numeric vector of probabilities in (0, 1).
+#' @param a Alpha parameter (> 0).
+#' @param b Beta parameter (> 0).
+#' @param n Number of trials / maximum score.
+#' @return Numeric vector of quantiles in \code{[0, n]}.
+#' @keywords internal
+#' @noRd
+bb_quantile_mid <- function(probs, a, b, n) {
+  dist <- bb_distribution(a, b, n)
+  if (anyNA(dist$cum)) {
+    return(rep(NA_real_, length(probs)))
+  }
+  n_num <- as.numeric(n)
+  vapply(probs, function(p) {
+    if (!is.finite(p)) return(NA_real_)
+    if (p <= 0) return(0)
+    if (p >= 1) return(n_num)
+    idx <- which.max(dist$cum >= p)
+    x <- dist$x[idx]
+    cdf_prev <- if (idx > 1L) dist$cum[idx - 1L] else 0
+    pmf <- max(dist$Px[idx], .Machine$double.xmin)
+    q <- x - 0.5 + (p - cdf_prev) / pmf
+    q <- min(max(q, x - 0.5), x + 0.5)
+    min(max(q, 0), n_num)
+  }, numeric(1))
+}
 
 #' Beta-binomial distribution on the full support 0:n
 #'
@@ -190,7 +223,11 @@ cnorm.betabinomial1 <- function(age,
   score   <- cleaned$score
   weights <- cleaned$weights
 
-  if (is.null(n)) n <- max(score)
+  if (is.null(n)) {
+    n <- max(score)
+    message("n parameter not specified, using max(score) = ", n,
+            " as the maximum score. Consider providing 'n' manually.")
+  }
   if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 || n != round(n)) {
     stop("'n' must be a single positive integer.")
   }
@@ -309,7 +346,8 @@ cnorm.betabinomial2 <- function(age,
 
   if (is.null(n)) {
     n <- max(score)
-    message("Using max(score) = ", n, " as the maximum score.")
+    message("n parameter not specified, using max(score) = ", n,
+            " as the maximum score. Consider providing 'n' manually.")
   }
   if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 || n != round(n)) {
     stop("'n' must be a single positive integer.")
@@ -502,17 +540,6 @@ cnorm.betabinomial <- function(age,
   alpha <- as.integer(alpha)
   beta  <- as.integer(beta)
 
-  if (any(score < 0, na.rm = TRUE) || any(abs(score - round(score)) > 1e-8, na.rm = TRUE)) {
-    stop("'score' must contain only non-negative integers for beta-binomial modeling. ",
-         "For continuous or negative scores, consider family = 'poly' (cnorm) or ",
-         "family = 'shash' (cnorm.shash).")
-  }
-
-  if (is.null(n)) {
-    n <- max(score, na.rm = TRUE)
-    message("n parameter not specified, using the maximum score in the data instead. Consider to provide n manually.")
-  }
-
   if (mode == 2) {
     cnorm.betabinomial2(age, score, n, weights,
                         alpha_degree = alpha, beta_degree = beta,
@@ -525,6 +552,7 @@ cnorm.betabinomial <- function(age,
                         descend = descend)
   }
 }
+
 
 # --------------------------------------------------------------------------
 # Prediction of distribution parameters
@@ -836,18 +864,16 @@ plot.cnormBetaBinomial <- function(x, ...) {
       } else {
         predictCoefficients2(x, pred_ages, n_max)
       }
-      if (discrete) {
-        mat <- vapply(seq_along(pred_ages), function(j) {
+      mat <- vapply(seq_along(pred_ages), function(j) {
+        if (discrete) {
           dist <- bb_distribution(preds$a[j], preds$b[j], n_max)
           if (anyNA(dist$cum)) return(rep(NA_real_, length(q_probs)))
           vapply(q_probs, function(p) as.numeric(dist$x[which.max(dist$cum >= p)]), numeric(1))
-        }, numeric(length(q_probs)))
-        if (length(q_probs) == 1L) matrix(mat, ncol = 1L) else t(mat)
-      } else {
-        do.call(cbind, lapply(q_probs, function(p) {
-          stats::qbeta(p, shape1 = preds$a, shape2 = preds$b) * n_max
-        }))
-      }
+        } else {
+          bb_quantile_mid(q_probs, preds$a[j], preds$b[j], n_max)
+        }
+      }, numeric(length(q_probs)))
+      if (length(q_probs) == 1L) matrix(mat, ncol = 1L) else t(mat)
     },
     discrete = discrete,
     y_limits = c(0, n_max)
@@ -1063,14 +1089,8 @@ autoselect.betabinomial <- function(age,
   if (min_alpha < 1 || min_beta < 1) stop("Minimum degrees must be >= 1.")
   if (!(mode %in% c(1, 2))) stop("'mode' must be 1 or 2.")
 
-  if (is.null(n)) {
-    n <- max(score, na.rm = TRUE)
-    if (verbose) message("n not specified; using max(score) = ", n)
-  }
-
-  # Remove observations with non-positive weights
+  # Remove observations with non-positive weights before inferring n
   if (!is.null(weights)) {
-
     keep <- .cnorm_weight_keep(weights)
 
     age     <- age[keep]
@@ -1083,6 +1103,16 @@ autoselect.betabinomial <- function(age,
         call. = FALSE
       )
     }
+  }
+
+  if (is.null(n)) {
+    finite_keep <- is.finite(age) & is.finite(score)
+    if (!is.null(weights)) finite_keep <- finite_keep & is.finite(weights)
+    if (!any(finite_keep)) {
+      stop("Insufficient valid observations after removing non-finite cases.", call. = FALSE)
+    }
+    n <- max(score[finite_keep])
+    if (verbose) message("n not specified; using max(score) = ", n)
   }
 
   grid <- expand.grid(alpha = min_alpha:max_alpha, beta = min_beta:max_beta, KEEP.OUT.ATTRS = FALSE)

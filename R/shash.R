@@ -1028,6 +1028,10 @@ predict.cnormShash <- function(object, ...) {
 
   if (is.null(age) || is.null(score)) stop("Both 'age' and 'score' must be provided (or supply 'newdata').")
   if (length(age) != length(score)) stop("The lengths of 'age' and 'score' must be the same.")
+  if (is.null(range)) range <- Inf
+  if (!is.numeric(range) || length(range) != 1L || is.na(range) || range <= 0) {
+    stop("'range' must be a single positive number (or NULL / Inf).")
+  }
 
   predictions <- predictCoefficients_shash(object, age)
   descend <- isTRUE(attr(object$result, "descend"))

@@ -218,7 +218,6 @@
 
   # Remove observations with non-positive weights
   if (!is.null(weights)) {
-
     keep <- .cnorm_weight_keep(weights)
 
     age     <- age[keep]
@@ -259,8 +258,13 @@
          ") for a polynomial of degree ", max_degree, ". Reduce the polynomial degree.",
          call. = FALSE)
   }
-  if (!is.null(weights) && sum(weights) <= 0) {
-    stop("'weights' must have a positive sum.", call. = FALSE)
+  if (!is.null(weights)) {
+    if (sum(weights) <= 0) {
+      stop("'weights' must have a positive sum.", call. = FALSE)
+    }
+    # Normalize post-stratification weights to mean 1 (sum == N) so logLik,
+    # AIC, BIC, autoselect, and SEs remain invariant to constant weight scaling.
+    weights <- weights * (length(weights) / sum(weights))
   }
 
   if (non_negative && any(score < 0)) {
