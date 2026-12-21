@@ -4,7 +4,7 @@ points for further improvements.
 
 
 ## Version 4.0.0
-Date: 16.12.2026
+Date: 21.12.2026
 
 This major revision aims at streamlining the grown code base and to unify the usage
 of the different modeling approaches by using formula notation and a `family` argument.
