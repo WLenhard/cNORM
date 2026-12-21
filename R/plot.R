@@ -562,11 +562,22 @@ plotCumulative <- function(x,
   raw_obs <- raw_obs[!is.na(raw_obs)]
   n_obs   <- length(raw_obs)
 
+  w_col <- attr(data, "weights")
+  has_w <- is.character(w_col) && length(w_col) == 1L && (w_col %in% colnames(data))
+  ok    <- !is.na(data[[raw_var]])
+  raw_obs <- data[[raw_var]][ok]
+  w_obs   <- if (has_w) as.numeric(data[[w_col]][ok]) else rep(1, length(raw_obs))
+  w_tot   <- sum(w_obs)
+  desc    <- isTRUE(m$descend)
+
   unique_raw <- sort(unique(raw_obs))
-  manifest_df <- data.frame(raw        = unique_raw,
-                            percentile = vapply(unique_raw, function(r) {
-                              (sum(raw_obs < r) + 0.5 * sum(raw_obs == r)) / n_obs * 100
-                            }, numeric(1)))
+  manifest_df <- data.frame(
+    raw = unique_raw,
+    percentile = vapply(unique_raw, function(r) {
+      w_worse <- if (desc) sum(w_obs[raw_obs > r]) else sum(w_obs[raw_obs < r])
+      (w_worse + 0.5 * sum(w_obs[raw_obs == r])) / w_tot * 100
+    }, numeric(1))
+  )
 
   if (is.null(title)) {
     title <- "Cumulative Norm Distribution (Conventional Norming)"

@@ -26,9 +26,7 @@ autoselect(
 }
 \arguments{
 \item{formula}{Optional model formula of the form \code{raw ~ age} or
-\code{raw ~ group} (or \code{raw ~ 1} for conventional norming with
-\code{family = "poly"}). For convenience, two positional numeric vectors
-\code{(age, score)} are also accepted, matching \code{autoselect.*(age, score)}.}
+\code{raw ~ group} (or \code{raw ~ 1}}
 
 \item{data}{Optional data frame containing the variables in \code{formula}
 (and optionally \code{weights}).}

@@ -156,7 +156,9 @@ predictRaw <-
     colnames(X_new_full) <- all_vars
 
     # Fill in the values for the variables that are present in X_new
-    X_new_full[, colnames(X_new)] <- X_new
+    if (ncol(X_new) > 0L) {
+      X_new_full[, colnames(X_new)] <- X_new
+    }
 
     # Add the intercept column
     X_new_full[, "Intercept"] <- 1

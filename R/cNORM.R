@@ -61,7 +61,7 @@
 #'   \item Lenhard, W. & Schneider, W. (2006). ELFE 1-6 - Ein Leseverstaendnistest fuer Erst- bis
 #'   Sechstklaessler. Goettingen: Hogrefe.
 #' }
-#' @author Wolfgang Lenhard, Alexandra Lenhard and Sebastian Gary
+#' @author Alexandra Lenhard, Wolfgang Lenhard and Sebastian Gary
 #' @keywords Psychometrics Biometrics Test Development Regression Based Norming
 #' @seealso \code{\link{cnorm}}, \code{\link{cNORM.GUI}}, \code{\link{cNORM.GUI2}}
 #' @examples
@@ -936,9 +936,7 @@ taylorSwift <- cnorm
 #' for \code{"betabinomial"} and \code{max_score} for \code{"cmp"}/\code{"poisson"}).
 #'
 #' @param formula Optional model formula of the form \code{raw ~ age} or
-#'   \code{raw ~ group} (or \code{raw ~ 1} for conventional norming with
-#'   \code{family = "poly"}). For convenience, two positional numeric vectors
-#'   \code{(age, score)} are also accepted, matching \code{autoselect.*(age, score)}.
+#'   \code{raw ~ group} (or \code{raw ~ 1}
 #' @param data Optional data frame containing the variables in \code{formula}
 #'   (and optionally \code{weights}).
 #' @param family Modeling family: \code{"poly"} (or \code{"taylor"}, default),

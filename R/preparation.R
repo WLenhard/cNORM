@@ -3,9 +3,10 @@
   op.cNORM <-
     list(
       cNORM.install.args = "",
-      cNORM.name = "Wolfgang Lenhard, Alexandra Lenhard & Sebastian Gary",
-      cNORM.desc.author = "Wolfgang Lenhard <wolfgang.lenhard@uni-wuerzburg.de> [aut, cre];
-      Alexandra Lenhard <lenhard@psychometrica.de> [aut];  Sebastian Gary [aut]",
+      cNORM.name = "Alexandra Lenhard, Wolfgang Lenhard & Sebastian Gary",
+      cNORM.desc.author = "Alexandra Lenhard <lenhard@psychometrica.de> [aut];
+      Wolfgang Lenhard <wolfgang.lenhard@uni-wuerzburg.de> [aut, cre];
+      Sebastian Gary [aut]",
       cNORM.desc.license = "AGPL-3",
       cNORM.desc = list()
     )

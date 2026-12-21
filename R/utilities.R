@@ -607,8 +607,13 @@ prepare_matrix <- function(location, age, k = 5, t = 3) {
   idx <- expand.grid(i = 0:k, j = 0:t)
   idx <- idx[!(idx$i == 0L & idx$j == 0L), ]
 
-  # FIX: wrap in matrix() — mapply simplifies to a vector when n = 1,
-  # which has no colnames dimension
+  if (nrow(idx) == 0L) {
+    mat <- matrix(numeric(0), nrow = n, ncol = 0L)
+    attr(mat, "k") <- k
+    attr(mat, "t") <- t
+    return(mat)
+  }
+
   mat <- matrix(mapply(function(i, j)
     loc_pow[, i + 1L] * age_pow[, j + 1L], idx$i, idx$j), nrow = n)
 

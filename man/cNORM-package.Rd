@@ -94,7 +94,7 @@ normTable(3.75, results, minNorm = 25, maxNorm = 75, step = 0.5)
 \code{\link{cnorm}}, \code{\link{cNORM.GUI}}, \code{\link{cNORM.GUI2}}
 }
 \author{
-Wolfgang Lenhard, Alexandra Lenhard and Sebastian Gary
+Alexandra Lenhard, Wolfgang Lenhard and Sebastian Gary
 }
 \keyword{Based}
 \keyword{Biometrics}
